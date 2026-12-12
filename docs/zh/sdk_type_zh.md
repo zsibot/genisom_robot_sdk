@@ -11,6 +11,7 @@
 | :----------- | :---------------------------------------------------------------------------------- | :------------------------------------- |
 | **命令参数（入参）** | `CameraBitrateCmd`、`LedCommand`、`PowerCtrlCfg`、`PosControlCmd`、`JointControlTarget` | 调用 API 时由用户填写，告诉机器人"做什么"               |
 | **应答结果（出参）** | `TakeControlAck`、`PowerCtrlAck`、`LedAutoModeAck` 等                                  | 通过 `IControlCallback` 回调返回，告诉用户"做得怎么样" |
+| **数据上报（推送）** | `RobotState`、`ImuData`、`FaultData`、`TaskStateInfo`、`LowlevelJointState` 等           | 通过 `IDataCallback` 回调持续推送，反映机器人"当前的状态" |
 
 ## 快速导航
 
@@ -26,6 +27,7 @@
 | [外设电源](#外设电源)                   | `PeripheralPower`、`PowerCtrlCfg`、`PowerCtrlAck`               |
 | [LED 灯效](#led-灯效)               | `LedId`、`LedEffect`、`LedColor`、`LedCommand` 等                 |
 | [位控参数](#位控参数)                   | `PosControlCmd`                                               |
+| [Lowlevel 低层控制](#lowlevel-低层控制) | `LowlevelJointState`、`JointControlTarget`                     |
 
 ***
 
@@ -482,6 +484,7 @@ struct BatteryData
 | `ESTOP`            |  15 | 急停      |
 | `FALL`             |  16 | 摔倒      |
 | `LOCAL_REMOTE`     |  17 | 本地遥控    |
+| `LOW_LEVEL`        |  18 | 低层控制    |
 
 `SwitchRemoteState()` / `SwitchIdleState()` 就是在 `REMOTE` 与 `IDLE` 之间切换。
 `REMOTE` 与 `LOCAL_REMOTE` 是两个独立状态，分别对应上报值 2 和 17。
@@ -717,6 +720,73 @@ struct PosControlCmd {
 ```
 
 位控姿态下的目标位姿，配合 `PosMove()` 使用（需先通过 `PosControl()` 切入位控姿态）。
+
+***
+
+## Lowlevel 低层控制
+
+lowlevel 关节直控相关类型，犬型（`DogHandler`）与人形（`HumanoidHandler`）均支持。
+切入 lowlevel 会话（`EnterLowlevel()`，回包 status=granted）后，SDK 自动绑定本地 UDP
+8084 端口接收数据，关节控制命令经 UDP 8083 发往设备；关节数据与 IMU 数据分别经
+同一个 `OnLowlevelStateData()` 回调上报。接口详情见
+[SDKClient API 文档](sdk_client_api_zh.md#lowlevel-控制)，完整示例见 `example/dog_lowlevel_control.cpp`
+与 `example/humanoid_lowlevel_control.cpp`。
+
+### LowlevelJointState
+
+```cpp
+struct LowlevelJointState
+```
+
+lowlevel 关节数据。切入会话后由机器人经 UDP `8084` 端口持续推送，经
+`OnLowlevelStateData()` 回调上报，一次携带当前帧全部关节的状态。
+
+| 成员           | 类型            | 说明                       |
+| :----------- | :------------ | :----------------------- |
+| `joint_name` | `std::string` | 关节名                      |
+| `position`   | `float`       | 关节位置 (rad)               |
+| `velocity`   | `float`       | 关节速度 (rad/s)             |
+| `effort`     | `float`       | 关节力矩 (N·m)               |
+| `temp`       | `float`       | 电机温度 (°C)                |
+| `voltage`    | `float`       | 电机电压 (V)                 |
+| `enable`     | `int32_t`     | 电机使能状态：`1` = 使能，`0` = 失能 |
+| `error`      | `int32_t`     | 关节错误码                    |
+
+### LowlevelImuState 与 LowlevelStateData
+
+```cpp
+struct LowlevelImuState {
+  std::string imu_name;
+  ImuData data;
+};
+
+struct LowlevelStateData {
+  uint16_t sequence;
+  std::vector<LowlevelJointState> joints;
+  std::vector<LowlevelImuState> imus;
+};
+```
+
+`OnLowlevelStateData()` 一次交付同一 V2 复合帧中的全部关节和 IMU。关节与 IMU 顺序分别与握手元数据 `joint_names`、`imu_names` 一致。
+
+***
+
+### JointControlTarget
+
+```cpp
+struct JointControlTarget
+```
+
+lowlevel 关节级更新输入。可只更新部分关节，未提供关节沿用上一帧历史；UDP 帧始终发送完整关节集合。需切入会话后才能调用。
+
+| 成员           | 类型            | 说明                            |
+| :----------- | :------------ | :---------------------------- |
+| `joint_name` | `std::string` | 关节名，必须存在于元数据 joint_names 中 |
+| `position`   | `float`       | 目标位置 (rad)                    |
+| `velocity`   | `float`       | 目标速度 (rad/s)                  |
+| `effort`     | `float`       | 前馈力矩 (N·m)                    |
+| `kp`         | `float`       | 位置刚度                          |
+| `kd`         | `float`       | 速度阻尼                          |
 
 ***
 

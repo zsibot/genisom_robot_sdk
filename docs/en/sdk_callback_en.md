@@ -15,6 +15,11 @@ Both are abstract base classes with default empty implementations — override o
 then register them via `SDKClient::SetDataCallback()` / `SDKClient::SetControlCallback()`
 (passed as `std::shared_ptr`; the SDK holds the reference internally).
 
+`SDKClient::SetConnectionStateHandler()` also uses an existing SDK control
+thread for connection and recovery progress. It does not create a callback
+thread. Keep this callback lightweight and do not call synchronous SDK APIs
+from it.
+
 ## Two Callback Semantics: Notifications vs. ACKs
 
 The key to understanding callbacks is distinguishing two kinds of messages:
@@ -36,7 +41,10 @@ The key to understanding callbacks is distinguishing two kinds of messages:
 
 ## Threading Model and Constraints (Must Read)
 
-**All callbacks run on the SDK's internal I/O thread.** Please follow these rules:
+Handler data/control callbacks run on the transport I/O thread.
+`SDKClient::SetConnectionStateHandler()` events run serially on the existing
+supervisor/reconnect I/O thread. Neither path creates a new callback thread.
+Please follow these rules:
 
 1. **Keep callbacks lightweight**: only do quick work such as copying data or setting flags.
    For time-consuming work (database writes, file I/O, heavy computation, network requests),
@@ -48,7 +56,9 @@ The key to understanding callbacks is distinguishing two kinds of messages:
    If you must trigger SDK operations from a callback, post them to another thread or use the async form.
 3. **Beware of data races**: the callback thread runs concurrently with your main thread;
    protect shared data with locks or use atomics.
-4. **Do not throw exceptions** out of a callback. The SDK catches `std::exception` and unknown exceptions,
+4. **Do not destroy `SDKClient` or its handlers from a callback**. End the SDK
+   lifetime from the external thread that entered the callback.
+5. **Do not throw exceptions** out of a callback. The SDK catches `std::exception` and unknown exceptions,
    logs an error, and drops the current callback event to protect its internal I/O thread; your application
    remains responsible for recovery, alerting, and data compensation.
 
@@ -129,6 +139,20 @@ See the [Charging Dock Pairing API Guide](sdk_dock_pairing_en.md) for the comple
 
 > Handling ownership events correctly is the key to state-machine programming.
 > See [Control Ownership](sdk_control_ownership_en.md).
+
+### Lowlevel V2 Compound State Data
+
+The dog callback `IDogDataCallback` and humanoid callback `IHumanoidDataCallback` use the same callback:
+
+```cpp
+virtual void OnLowlevelStateData(const LowlevelStateData& data) {}
+```
+
+`LowlevelStateData` contains the frame `sequence`, all joint states, and all IMU states. After a lowlevel session is granted, the SDK binds local UDP port `8084`; joint and IMU data arrive in the same compound frame. The SDK immediately stops the local lowlevel session and listener when the session exits, the main logical session becomes invalid, the transport fails, or the connection closes. Successful session or transport recovery does not automatically re-enter lowlevel; the application must run the enter flow again.
+
+> **Note:** the callback runs on the SDK receive thread and must stay lightweight.
+
+---
 
 ## IControlCallback — Command Acknowledgments
 
@@ -335,6 +359,8 @@ client.SetControlCallback(std::make_shared<MyControlCallback>());
 
 - Callbacks run on the SDK I/O thread: **be lightweight, never block, never call synchronous SDK APIs,
   mind thread safety, and don't throw**.
+- The lowlevel callback `OnLowlevelStateData()` runs on an internal
+  receive thread and must be equally lightweight; data is pushed only while a lowlevel session
   is active.
 - An ACK does not mean the action completed: check `RobotState` for motion states and
   `OnTaskStateData()` for task results.

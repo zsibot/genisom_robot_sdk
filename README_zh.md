@@ -1,5 +1,6 @@
 # Robot SDK 用户指南
 
+Robot SDK 是面向 M1、L2 系列机器人的 C++17 客户端库。它帮助应用程序连接机器人、接收状态和传感器数据，并按机型能力执行运动、设备和任务控制。犬型与人形机器人均支持 lowlevel 关节直控：会话管理（切入/查询/切出）、1kHz 关节控制，以及关节数据与 IMU 数据实时接收。
 
 [English](README.md) · [文档中心](docs/zh/index_zh.md) · [API 参考](docs/zh/sdk_client_api_zh.md) · [版本记录](CHANGELOG.md)
 

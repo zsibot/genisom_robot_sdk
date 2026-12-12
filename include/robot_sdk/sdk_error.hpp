@@ -14,6 +14,8 @@ enum class Errc {
   ControlledDenial = 10002,
   ConnectFailed = 10003,
   UnsupportedDeviceOperation = 10004,
+  SessionLost = 10005,
+  TransportLost = 10006,
   UnknownError = 19999
 };
 

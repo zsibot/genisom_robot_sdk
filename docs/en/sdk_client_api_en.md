@@ -8,7 +8,9 @@ handlers, obtained via `sdk_client.GetDogHandler()` / `sdk_client.GetHumanoidHan
 
 - **`DogHandler`**: dog commands, about 50 APIs covering motion & posture control, speed control,
   lights, data report configuration, charging dock pairing, control ownership, camera,
+  recharge/undock tasks, peripheral power, and LED effects, plus [Lowlevel Control](#lowlevel-control);
 - **`HumanoidHandler`**: humanoid commands, about 9 APIs (stand up, walk, Passive, velocity, IMU
+  report configuration, software e-stop/release, etc.), also with [Lowlevel Control](#lowlevel-control).
 
 Data/control callbacks are registered via `handler->SetDataCallback()` / `handler->SetControlCallback()`
 (see [Callback Registration](#callback-registration)).
@@ -41,6 +43,12 @@ common parameters:
   whether the command **entered the send pipeline**. The send result arrives via `handler`.
 - **Sync mode** (`timeout_ms > 0`): the function blocks until the send completes or times out;
   the return value is the send result.
+
+An accepted asynchronous write that has not completed receives
+`std::errc::operation_canceled` when the user disconnects, the transport is
+rebuilt, or the write belongs to an older transport generation. Every accepted
+write receives exactly one completion callback. Cancellation means the command
+was not reliably sent and must not be treated as a business ACK.
 
 > **Never use sync mode inside a callback.** Write completion also depends on the current I/O thread,
 > so the call cannot complete and will wait until it times out. See
@@ -93,7 +101,7 @@ except the software e-stop. See [Control Ownership](sdk_control_ownership_en.md)
 
 | Group | APIs | Owner |
 |:--|:--|:--|
-| [Connection Management](#connection-management) | `Connect`, `Disconnect`, `IsConnected`, `GetConnectionState` | `SDKClient` |
+| [Connection Management](#connection-management) | `Connect`, `Disconnect`, `IsConnected`, `GetConnectionState`, `SetConnectionStateHandler` | `SDKClient` |
 | [Callback Registration](#callback-registration) | `SetControlCallback`, `SetDataCallback` | Each handler |
 | [Safety](#safety) | `SoftEmergencyStop` | `DogHandler` |
 | [Posture Control](#posture-control) | `StandUp`, `BalanceStandUp`, `LieDown`, `Stair`, `Crawl`, `CrawlWalk`, `Climb`, `Slim`, `Gait`, `Walk`, `PosControl`, `SkWalk`, `Sand`, `ReverseHeadTail`, `Locked` | `DogHandler` |
@@ -106,6 +114,7 @@ except the software e-stop. See [Control Ownership](sdk_control_ownership_en.md)
 | [Tasks & State Switching](#tasks--state-switching) | `StartRechargeTask`, `StopRechargeTask`, `StartUnDockTask`, `StopUnDockTask`, `SwitchRemoteState`, `SwitchIdleState` | `DogHandler` |
 | [Peripheral Power](#peripheral-power) | `SetPeriphPower`, `GetPeriphPower` | `DogHandler` |
 | [LED Effects](#led-effects) | `SetLedAutoMode`, `GetLedAutoMode`, `SetLedCommand` | `DogHandler` |
+| [Lowlevel Control](#lowlevel-control) | `EnterLowlevel`, `QueryLowlevelState`, `ExitLowlevel`, `IsLowlevelActive`, `JointControl` | `DogHandler` / `HumanoidHandler` |
 | [Version & Device Info](#version--device-info) | `Version`, `ProtocolVersion`, `SystemVersion`, `GetDeviceInfo` | `SDKClient` |
 
 ## Type Definitions
@@ -114,7 +123,7 @@ except the software e-stop. See [Control Ownership](sdk_control_ownership_en.md)
 |:--|:--|:--|
 | `ConnectHandler` | `std::function<void(const std::error_code&)>` | Connect completion callback |
 | `DisConnectHandler` | `std::function<void(const std::error_code&)>` | Disconnect completion callback |
-| `ErrorHandler` | `std::function<void(const std::error_code&)>` | SDK internal error callback (passed to the constructor) |
+| `ErrorHandler` | `std::function<void(const std::error_code&)>` | Final recovery failure callback (passed to the constructor) |
 | `WriteHandler` | `std::function<void(const std::error_code&, std::size_t)>` | Command send completion callback |
 
 ---
@@ -133,7 +142,7 @@ SDKClient(ErrorHandler error_callback = [](const std::error_code&) {},
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
-| `error_callback` | `ErrorHandler` | empty | SDK internal communication error callback |
+| `error_callback` | `ErrorHandler` | empty | Reports final `SessionLost` or `TransportLost` once per failed recovery episode |
 | `connection_config` | `ConnectionConfig` | defaults | Connect timeout, auto-reconnect, etc. See the [Connection Guide](sdk_connection_en.md) |
 | `type` | `TransportProtocol` | `Udp` | Transport: `Udp` (port 8082) or `WebSocket` (port 8081) |
 
@@ -220,6 +229,25 @@ ConnectionState GetConnectionState() const
 
 Returns the `ConnectionState` enum (`DISCONNECTED` / `CONNECTING` / `HANDSHAKING` / `CONNECTED` /
 `DISCONNECTING` / `RECONNECTING`). See the [Connection Guide](sdk_connection_en.md).
+
+### SetConnectionStateHandler — Connection State Events
+
+```cpp
+void SetConnectionStateHandler(ConnectionStateHandler handler);
+```
+
+Registers a lightweight callback for connection transitions and session or
+transport recovery progress. Pass an empty function to remove the callback.
+Reasons include `SESSION_RECOVERY_STARTED`, `SESSION_RECOVERY_ATTEMPT`,
+`SESSION_RECOVERY_SUCCEEDED`, `SESSION_RECOVERY_FAILED`, and the corresponding
+`TRANSPORT_RECOVERY_*` events.
+
+`SESSION_RECOVERY_SUCCEEDED` and `TRANSPORT_RECOVERY_SUCCEEDED` are emitted only
+after a new valid RobotState arrives following the handshake. A `1000` ACK by
+itself does not produce a success event.
+
+The callback runs on an existing SDK control thread. It must not block, perform
+file or network I/O, or call synchronous SDK APIs.
 
 ---
 
@@ -344,6 +372,13 @@ is scaled by the current speed level (`SetSpeed`) — see the
 [SpeedLevel mapping table](sdk_type_en.md#speedlevel--speed-level). The latest Move command
 stays effective on the robot for 1 second, so send it periodically (10–20 Hz recommended)
 for continuous motion.
+
+> **Prerequisite:** the current posture must support locomotion. After `StandUp()`, wait for
+> `RobotState::motion_status == MOTION_STATUS_WALK`; do not treat `MOTION_STATUS_STAND_UP`
+> or an `OnStandUp()` ACK as proof that stand-up completed. A successful `SetSpeed()` also
+> does not replace the posture-readiness check. When a business flow starts from the lying
+> posture, confirm `WALK` before changing the speed level and sending the first `Move()`.
+> See [Motion States and Command Delivery](sdk_state_en.md#recommended-sequence-for-moving-after-stand-up).
 
 **Parameters:**
 
@@ -770,8 +805,10 @@ with `Errc::ProtocolMismatch`.
 const std::string& SystemVersion() const
 ```
 
-Returns the robot-side system version. **Valid only after a successful handshake**;
-empty while not connected.
+Returns the robot-side system version for the current connection. **Valid only
+after a successful handshake**. The cache is cleared on connection failure,
+session loss, or `Disconnect()`; a new successful handshake is required before
+it becomes available again.
 
 ### GetDeviceInfo — Get Device Info
 
@@ -806,6 +843,180 @@ if (!ec) {
 
 ---
 
+## Lowlevel Control
+
+The lowlevel session enables direct joint-level control: after entering the session, the SDK sends
+joint targets (`JointControl`) over a dedicated binary UDP channel at a rate on the order of 1kHz,
+and receives compound joint and IMU state frames over UDP port 8084. See the
+[SDK Network Architecture](sdk_network_en.md) for port assignments and binary frame formats.
+
+The session-management and joint-control APIs have **identical signatures** on `DogHandler` and
+`HumanoidHandler`; `handler` below refers to either one.
+
+Data flow overview:
+
+- Once `EnterLowlevel()` succeeds (ack `status=granted`), the SDK automatically binds local port
+  `8084` and starts the receive thread. `OnLowlevelStateData(const LowlevelStateData&)` delivers
+  all joint and IMU states from the same compound frame.
+  **These callbacks run on the receive thread and must be lightweight**: only copy/validate data
+  in them, and hand time-consuming processing to application worker threads.
+- When the session is exited, released by the device, or the connection is dropped, the SDK stops
+  listening automatically.
+
+### EnterLowlevel — Enter the Lowlevel Session
+
+```cpp
+std::error_code EnterLowlevel(const std::string& request_id, int timeout_ms = 0,
+                              WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+Enters the lowlevel session (protocol frame 1060). On success the ack reports `status=granted` and
+the device assigns a `session_id`, which the SDK caches automatically; later exit/query calls reuse
+it — no caller-side management needed.
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|:--|:--|:--|
+| `request_id` | `std::string` | Request identifier, filled in by the caller; keep the same value throughout the enter/exit cycle |
+| `timeout_ms` / `handler` | — | Common parameters, see [Sync vs. Async](#1-synchronous-vs-asynchronous-modes) |
+
+**Returns:** only whether the command was sent; entering is confirmed by the ack — after `granted`,
+`IsLowlevelActive()` becomes `true`.
+
+> **Busy retry advice**: the device may still hold a leftover session (lease not released), causing
+> the enter ack to report `busy`. Follow the pattern in `example/dog_lowlevel_control.cpp` /
+> `example/humanoid_lowlevel_control.cpp`: with a total timeout of 15s, resend `EnterLowlevel` every
+> 500ms until granted. For diagnosis see the [Troubleshooting Guide](sdk_troubleshooting_en.md).
+
+### QueryLowlevelState — Query Session State
+
+```cpp
+std::error_code QueryLowlevelState(int timeout_ms = 0,
+                                   WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+Queries the current lowlevel session state (protocol frame 1062), automatically reusing the
+`request_id` and `session_id` cached at enter time. An ack `status=granted` means the session is
+running; `status=released` means it has been released (and `IsLowlevelActive()` becomes `false`).
+
+### ExitLowlevel — Exit the Lowlevel Session
+
+```cpp
+std::error_code ExitLowlevel(int timeout_ms = 0,
+                             WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+Exits the lowlevel session (protocol frame 1063), automatically reusing the cached `request_id` and
+`session_id`. On success the ack reports `status=accepted`; the SDK stops listening on 8084 and
+clears `IsLowlevelActive()` to `false`. Call it explicitly before quitting so the device releases
+the session promptly.
+
+### IsLowlevelActive — Session Active Check
+
+```cpp
+bool IsLowlevelActive() const
+```
+
+Returns whether the lowlevel session is currently entered. **Driven by acks**: the `granted` enter
+ack sets it to `true`; the `accepted` exit ack or a `released` query ack clears it to `false`. This
+state is the guard condition for `JointControl`.
+
+### JointControl — Joint Control
+
+```cpp
+std::error_code JointControl(const std::vector<JointControlTarget>& targets, int timeout_ms = 0,
+                             WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+Sends one frame of joint control targets over port 8083 in binary, **fire-and-forget with no
+acknowledgment**; the typical usage is **continuous sending at 1kHz**.
+
+**Guard:** when `IsLowlevelActive() == false` (not entered yet, or the session has been released),
+it returns `std::errc::operation_not_permitted` immediately without sending.
+
+**Parameters:**
+
+| Parameter | Type | Description |
+|:--|:--|:--|
+| `targets` | `std::vector<JointControlTarget>` | All joint targets of this frame |
+
+**Returns:** joint names longer than 32 bytes, or more than 255 joints in total, yield
+`std::errc::invalid_argument`; see [Error Code Mechanism](#3-error-code-mechanism) for others.
+
+`JointControlTarget` fields (definition in the [Data Types Reference](sdk_type_en.md)):
+
+| Field | Type | Description |
+|:--|:--|:--|
+| `joint_name` | `std::string` | Joint name, as reported by the device (`OnLowlevelStateData`) |
+| `position` | `float` | Target position (rad) |
+| `velocity` | `float` | Target velocity (rad/s) |
+| `effort` | `float` | Feedforward torque (N·m) |
+| `kp` | `float` | Position stiffness |
+| `kd` | `float` | Velocity damping |
+
+### Typical Flow
+
+For complete examples see `example/dog_lowlevel_control.cpp` /
+`example/humanoid_lowlevel_control.cpp`. Core skeleton:
+
+```cpp
+auto handler = sdk_client.GetHumanoidHandler();
+handler->SetDataCallback(data_callback);  // OnLowlevelStateData caches the first frame as the posture baseline
+sdk_client.Connect(ip, port, true);
+
+// Enter: on busy, resend every 500ms; total timeout 15s
+for (int waited = 0; !handler->IsLowlevelActive() && waited < 15000; waited += 500) {
+    handler->EnterLowlevel("my-lowlevel-session", 500);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+}
+// Wait for the first OnLowlevelStateData frame → baseline
+while (running) {
+    /* sine joint q = baseline + amp*sin(wt); other joints hold the baseline (qd=0) */
+    handler->JointControl(targets);       // send continuously at 1kHz
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+handler->ExitLowlevel(500);
+sdk_client.Disconnect(true);
+```
+
+### Joint Name Reference by Robot Model
+
+The `joint_name` used in `JointControl` and `LowlevelJointState.joint_name` follows
+the joint naming defined in the device-side robot_hal configuration:
+
+**Humanoid (24 joints)**
+
+| Group | Joint Names | Count |
+|---|---|---|
+| Left arm | `arm_left_joint_1` ~ `arm_left_joint_5` | 5 |
+| Right arm | `arm_right_joint_1` ~ `arm_right_joint_5` | 5 |
+| Left leg | `leg_left_joint_1` ~ `leg_left_joint_6` | 6 |
+| Right leg | `leg_right_joint_1` ~ `leg_right_joint_6` | 6 |
+| Waist | `waist_joint_1` ~ `waist_joint_2` | 2 |
+
+`arm_*_joint_5` are the wrist joints (the sine excitation points used in HIL testing).
+
+**L2 Series (16 joints)**
+
+| Axis | Joint Name (4 per leg) | Description |
+|---|---|---|
+| 1 | `<leg>1_hip_roll` | Hip roll |
+| 2 | `<leg>2_hip_pitch` | Hip pitch |
+| 3 | `<leg>3_knee_pitch` | Knee pitch |
+| 4 | `<leg>4_foot` | Distal wheel-foot |
+
+`<leg>` is one of `fl` / `fr` / `bl` / `br` (front-left / front-right / back-left /
+back-right), e.g. `fl1_hip_roll`, `br4_foot`. The M1 series uses the same naming scheme.
+
+Position limits are mirrored left/right (e.g. L2 `fl1_hip_roll` is [-0.96, 0] rad while
+`fr1_hip_roll` is [0, 0.96] rad); see the device-side `robot_hal.yaml` for the complete
+limits. Sine demos already implemented in the examples: humanoid dual wrists
+(`arm_left_joint_5` / `arm_right_joint_5`, 0.2 Hz ±0.5 rad) and L2/M1 four wheel-feet
+(`*4_foot`, 0.5 Hz ±1.0 rad).
+
+---
+
 ## Complete Example
 
 ```cpp
@@ -834,10 +1045,13 @@ int main() {
 ```
 
 More examples in the `example/` directory: `control.cpp` (motion), `take_control.cpp` (ownership),
+`led.cpp` (LED effects), `recharge.cpp` (recharge task), `dog_lowlevel_control.cpp` /
+`humanoid_lowlevel_control.cpp` (lowlevel joint control), etc.
 
 ## Related Documents
 
 - [Callback Reference](sdk_callback_en.md) — Data reports and command ACKs
+- [SDK Network Architecture](sdk_network_en.md) — Port allocation and lowlevel binary frame formats
 - [Data Types Reference](sdk_type_en.md) — Parameter and state struct definitions
 - [Connection Guide](sdk_connection_en.md) — Connection parameters, timeouts, auto-reconnect
 - [Error Code Guide](sdk_error_en.md) — Error code definitions and checks

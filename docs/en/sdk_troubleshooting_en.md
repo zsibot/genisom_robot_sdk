@@ -13,6 +13,7 @@ This guide provides a layered path from “can the program start?” to “did t
 | Command execution | Send succeeds but posture/device state does not change | Control ACK, `RobotState`, faults |
 | Long-running task | Recharge/undock does not complete | `TaskStateInfo`, task `error_code`, site conditions |
 | Callback/concurrency | Stalls, timeouts, or data backlog | Callback duration, threads, location of sync calls |
+| Lowlevel | Enter fails, no data on 8084, `JointControl` rejected | `IsLowlevelActive()`, device-side gateway logs, port occupation |
 
 ## 1. Check Host Architecture and Shared Library
 
@@ -109,6 +110,27 @@ Check in this order:
 
 If an app is connected or has taken over, implement the state machine in [Control Ownership](sdk_control_ownership_en.md). Never resume velocity commands until ownership has been confirmed again.
 
+### No motion after stand-up
+
+If the robot starts from the lying posture, receives `StandUp()`, and then quickly receives
+`SetSpeed()` and its first `Move()` command, but the calls succeed and the robot does not move
+as expected, first rule out an unfinished stand-up transition:
+
+1. Inspect the `RobotState::motion_status` timeline. `MOTION_STATUS_STAND_UP` only means that
+   stand-up is in progress; it is not a motion-ready state. Only `MOTION_STATUS_WALK` means
+   that the robot has finished standing and is ready to walk.
+2. A successful `StandUp()` return and an `OnStandUp()` ACK only mean that the command was
+   sent or received; neither proves that stand-up completed.
+3. Wait for a **newly received** `WALK` report before moving. For high-reliability flows,
+   confirm two consecutive `WALK` reports and allow a brief settling period; do not rely on a
+   fixed delay alone.
+4. If the first `Move()` still has no effect after a stable `WALK` state has been confirmed,
+   check ownership, emergency stop/faults, the active speed level, and device-side logs from
+   the same period, then investigate the motion-control chain beyond the gateway.
+
+See [Motion States and Command Delivery](sdk_state_en.md#recommended-sequence-for-moving-after-stand-up)
+for the state decision and recommended call order.
+
 ## 5. Function Succeeds but the Action Does Not Complete
 
 Record this timeline for one command:
@@ -150,9 +172,26 @@ Recommended pattern:
 
 In particular, never call a `block=true` or `timeout_ms>0` SDK operation from an SDK callback. See the [Callback Reference](sdk_callback_en.md) for the complete threading model.
 
-## 8. Restoring State After Auto-Reconnect
+## 8. Restoring State After Connection Recovery
 
-Auto-reconnect restores transport connectivity; it does not restore all application semantics. After the state returns to `CONNECTED`:
+Distinguish the two recovery paths:
+
+- `HANDSHAKING` + `SESSION_RECOVERY_*`: the logical session is invalid and the
+  SDK sends a new `1000` handshake on the current socket. `CONNECTED` is
+  restored only after a successful handshake and a valid `1004`.
+- `RECONNECTING` + `TRANSPORT_RECOVERY_*`: the transport/socket failed and the
+  SDK rebuilds it only when `auto_reconnect=true`.
+
+During transport recovery, a successful `1000` ACK on the new socket does not
+complete recovery. The SDK remains `RECONNECTING` until a new valid RobotState
+arrives, then enters `CONNECTED` and emits `TRANSPORT_RECOVERY_SUCCEEDED`. If no
+new RobotState arrives within `state_timeout_ms` after the ACK, another
+transport reconnect is expected.
+
+Lowlevel stops immediately on session or transport invalidation. Neither
+recovery path automatically restores control ownership or re-enters lowlevel.
+
+Neither path restores all application semantics. After the state returns to `CONNECTED`:
 
 1. Read and log device and system version information again.
 2. Re-confirm ownership; do not retain the pre-disconnect `has_control` value.
@@ -161,6 +200,66 @@ Auto-reconnect restores transport connectivity; it does not restore all applicat
 5. Never replay historical commands that may cause motion automatically.
 
 Repeated `RECONNECTING` should trigger checks of the physical link, power, IP changes, and routing before reducing the reconnect interval.
+Repeated `SESSION_RECOVERY_STARTED` means data can still traverse the transport
+but session health failed; check the gateway's 3-second session timeout,
+heartbeat transmission, and RobotState delivery.
+
+## 9. Lowlevel Session and Joint Control Issues
+
+Lowlevel diagnosis relies on two state sources: `IsLowlevelActive()` (whether the session is
+entered) and the device-side logs. For the APIs and flow see the
+[`SDKClient` API Reference](sdk_client_api_en.md); for ports and frame formats see the
+[SDK Network Architecture](sdk_network_en.md).
+
+### Enter failure: `[ERROR] Lowlevel session not granted`
+
+The example did not receive the `granted` enter ack within 15s. Possible causes and checks:
+
+1. **Leftover session / lease not released**: a previous client exited abnormally and the
+   device-side session is still within its lease, so the enter ack reports `busy`. This is an
+   expected scenario: keep the example's retry cadence (total timeout 15s, resending
+   `EnterLowlevel` every 500ms); once the lease expires and the device releases the session
+   automatically, entering succeeds.
+2. **Gateway rejection**: check the device-side gateway logs for the response `status` and
+   `terminate_reason` of the 1060 request to identify why it was rejected (e.g. control ownership
+   not held by this SDK, or the current model does not support lowlevel).
+3. **Device-side lowlevel controller fault**: when the ack reports neither `granted` nor `busy`
+   for a long time, check the device-side logs to confirm whether the lowlevel service is running
+   normally.
+
+### No joint data on 8084: `[ERROR] No joint data received on port 8084`
+
+The session was granted, but waiting for the joint baseline timed out. Check in order:
+
+1. **Protocol version mismatch**: compare `ProtocolVersion()` with the robot system version
+   (see the version-logging method in section 3).
+2. **Device not pushing**: call `QueryLowlevelState()` to confirm the device-side session is still
+   `granted`; once the session is released (`released`), the SDK receives no push.
+3. **Port occupied**: if local `8084` are taken by other processes, the SDK cannot bind and
+   listen; check with `ss -lun | grep 8084`.
+
+### `JointControl` returns `operation_not_permitted`
+
+Guard rejection: `IsLowlevelActive() == false`, i.e. the session was never entered or has been
+released (device-side lease timeout, or the session was taken over by another client). First
+confirm the session state with `QueryLowlevelState()`, re-enter with `EnterLowlevel()` if
+necessary, then resume the 1kHz send loop.
+
+### Intermittent `Connect` ShakeHand failed
+
+Handshake timeout caused by network jitter — an intermittent link issue, not an SDK defect.
+Prefer async connect plus a timeout-and-retry wait (as written in the `example/` directory
+samples); if it occurs frequently, check the physical link, routing, and target address per
+sections 2 and 3.
+
+### `[ERROR] Sine joints not found in baseline`
+
+The sine joint names hardcoded in the example were not found in the baseline. This is usually the
+**wrong example running**: connected to a humanoid robot but running the dog example (the dog
+baseline contains foot joints such as `fl4_foot`; the humanoid baseline has arm joints such as
+`arm_left_joint_5`), or the reverse. Joint names are whatever the device reports: print the
+`joint_name` values from the `OnLowlevelStateData` callback and pick the example that matches the
+model.
 
 ## Issue Report Template
 
@@ -174,6 +273,7 @@ Device model / serial number:
 Host OS and architecture:
 Transport / target IP / port:
 Auto-reconnect enabled:
+Session recovery enabled / settings:
 App or another SDK client connected:
 Incident time:
 Expected behavior:

@@ -91,6 +91,7 @@ const std::unordered_map<MachineStatus, const char*> g_machine_status_map = {
     {MachineStatus::ESTOP, "Estop"},
     {MachineStatus::FALL, "Fall"},
     {MachineStatus::LOCAL_REMOTE, "LocalRemote"},
+    {MachineStatus::LOW_LEVEL, "LowLevel"},
     {MachineStatus::UNKNOWN, "Unknown"}};
 
 // Signal handler function

@@ -13,13 +13,21 @@
 > 以 `RobotState::motion_status` 的上报为准。例如站立完成后上报的是 `MOTION_STATUS_WALK`
 > （表示"已站好、可以走"），而不是停留在 `MOTION_STATUS_STAND_UP`。
 
+> **用户注意：起立过程中不要发送机动命令。**
+> `MOTION_STATUS_STAND_UP` 表示起立动作仍在进行，此时机器人尚未进入可移动状态。
+> `StandUp()`、`SetSpeed()` 的返回值或 ACK 成功都只说明命令被发送/接收，不能据此判断
+> 机器人已经可以执行 `Move()`。从卧倒开始业务流程时，应先等待新的
+> `RobotState::motion_status == MOTION_STATUS_WALK` 上报，再开始切档和移动；
+> 不要用固定睡眠时间代替状态判断。若业务对首条运动命令的可靠性要求较高，
+> 建议连续确认两次 `WALK` 上报，并在状态稳定后再发送首条运动命令。
+
 ![SDK 运动姿态总览](images/SDK-Motion-States_zh.svg)
 
 ## 姿态能力矩阵
 
 | 姿态 | 切换接口 | 上报状态 MotionStatus | 移动能力 | 专属能力 / 备注 |
 |:--|:--|:--|:--|:--|
-| 站立 | `StandUp()` | `STAND_UP` → `WALK` | `Move()` | 完成后进入可行走状态 |
+| 站立 | `StandUp()` | `STAND_UP` → `WALK` | `WALK` 后可 `Move()` | `STAND_UP` 表示起立中，尚不可移动 |
 | 行走姿态 | `Walk()` | `WALK` | `Move()` | 底层协议命令为 `action/walk` |
 | 平衡站立 | `BalanceStandUp()` | `BALANCE_STAND` | — | `ControlHead()` 头部 / `Turn()` 翻滚 / `HighLowStance()` 站姿 |
 | 卧倒 | `LieDown()` | `LIE_DOWN` | — | — |
@@ -40,7 +48,27 @@
 
 1. **任意姿态可直接互切**，无需先切回行走姿态——唯一例外是 `SkWalk`，它只能切回 `Walk`。
 2. **锁定（Locked）后切换到任意其他姿态即自动解锁**，无需单独的解锁命令。
-3. **站立完成上报 `WALK`**：`STAND_UP` 只出现在站立过程中。
+3. **站立完成上报 `WALK`**：`STAND_UP` 只出现在站立过程中，不能作为"已可移动"的判据。
+   起立后若需要立即移动，应等待 `WALK` 状态后再发送 `SetSpeed()` / `Move()`。
+
+## 起立后开始移动的推荐顺序
+
+从卧倒状态开始业务时，推荐按以下顺序执行：
+
+```text
+StandUp()
+  → 等待新的 RobotState 上报，motion_status == WALK
+  → （高可靠场景）连续确认两次 WALK
+  → SetSpeed(目标档位)
+  → Move(...)
+```
+
+- `OnStandUp()` 只表示机器人收到起立命令，起立动作可能仍在进行。
+- `SetSpeed()` 成功只表示档位命令已发送，不能替代运动姿态的就绪判断。
+- `RobotState` 以 1 Hz 上报；应基于新收到的状态帧判断，而不是只看连接初期的旧值。
+- 如果等待稳定 `WALK` 后首条运动命令仍无效果，再按
+  [故障排查指南](sdk_troubleshooting_zh.md#起立后首条运动命令未生效)继续检查控制权、
+  故障和网关之后的运动控制链路。
 
 ## 命令下发与结果确认
 

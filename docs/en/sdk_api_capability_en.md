@@ -161,6 +161,31 @@ configuration.
 
 ---
 
+## Lowlevel Control APIs
+
+The lowlevel APIs are provided by handlers: obtained via `GetDogHandler()` for dog models and
+`GetHumanoidHandler()` for humanoids. The session management and joint control APIs have
+identical signatures on `DogHandler` and `HumanoidHandler`.
+
+| API | Brief Description | M1 | M1F | M1P | M1FP | M1U | M1FU | M1A | M1FA | L2 | L2U | L2F | L2FU | Humanoid |
+|:--|:--|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| `EnterLowlevel()` | Enters a lowlevel session with a request_id | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `QueryLowlevelState()` | Queries the session state (automatically reuses the request_id/session_id from entering) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `ExitLowlevel()` | Exits the session (automatically carries the cached credentials) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `JointControl()` | Sends joint control targets (continuous sending at 1kHz recommended) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `OnLowlevelStateData()` | Compound lowlevel joint and IMU callback (UDP 8084) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+Lowlevel data is exchanged over a dedicated UDP channel: once a session is granted, the SDK
+automatically binds local ports 8084 and starts the receive threads, which stop
+automatically on exit or disconnect; joint control commands are sent to device port 8083.
+`JointControl()` is gated: calls made before the enter ACK reports status=granted return
+`operation_not_permitted`. `OnLowlevelStateData()` are not actively
+invoked command APIs — they are methods on the data-callback objects
+(`IDogDataCallback` / `IHumanoidDataCallback`) registered through the Handler's
+`SetDataCallback()`.
+
+---
+
 ## Maintenance Rules
 
 1. Add a row whenever a public `SDKClient` API is introduced.

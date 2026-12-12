@@ -24,6 +24,8 @@ class ROBOT_EXPORT_API SDKClient {
   using ConnectHandler = std::function<void(const std::error_code&)>;
   using DisConnectHandler = std::function<void(const std::error_code&)>;
   using ErrorHandler = std::function<void(const std::error_code&)>;
+  using ConnectionStateHandler =
+      std::function<void(const ConnectionStateEvent&)>;
   using WriteHandler = std::function<void(const std::error_code&, std::size_t)>;
 
   SDKClient(
@@ -43,6 +45,12 @@ class ROBOT_EXPORT_API SDKClient {
   bool IsConnected() const;
 
   ConnectionState GetConnectionState() const;
+
+  /// @brief Register a lightweight state transition callback.
+  ///
+  /// The callback runs serially on an existing SDK control thread. It must not
+  /// block, call synchronous SDK APIs, or perform time-consuming work.
+  void SetConnectionStateHandler(ConnectionStateHandler handler);
 
   const std::string& Version() const;
 

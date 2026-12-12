@@ -13,6 +13,7 @@
 | 命令执行 | 发送成功但姿态或设备状态未变化 | 控制 ACK、`RobotState`、故障数据 |
 | 长任务 | 回充/离桩未完成 | `TaskStateInfo`、任务 `error_code`、现场条件 |
 | 回调/并发 | 卡住、超时、数据堆积 | 回调耗时、线程与同步调用位置 |
+| lowlevel | 切入失败、8084 无数据、`JointControl` 被拒 | `IsLowlevelActive()`、设备侧网关日志、端口占用 |
 
 ## 1. 检查主机架构和动态库
 
@@ -109,6 +110,21 @@ std::cout << "sdk=" << client.Version()
 
 若 APP 正在连接或曾经接管，请按[控制权说明](sdk_control_ownership_zh.md)实现状态机。不要在未确认重新获得控制权时自动恢复速度命令。
 
+### 起立后首条运动命令未生效
+
+如果机器狗从卧倒状态执行 `StandUp()` 后，很快调用 `SetSpeed()` 并发送首条 `Move()`，
+但命令返回成功、机器人却没有按预期移动，首先排除"起立尚未完成"：
+
+1. 检查 `RobotState::motion_status` 时间线。`MOTION_STATUS_STAND_UP` 只表示起立进行中，
+   不是可移动状态；只有 `MOTION_STATUS_WALK` 表示站立完成、可以行走。
+2. `StandUp()` 返回成功和 `OnStandUp()` ACK 只代表命令已发送/收到，不能证明起立完成。
+3. 应等待**新收到**的 `WALK` 状态上报后再开始移动；高可靠场景可连续确认两次 `WALK`
+   并短暂稳定，不要只使用固定等待时间。
+4. 若已在稳定 `WALK` 状态下发送首条 `Move()` 仍无效果，再检查控制权、急停/故障、
+   当前档位和同时段设备日志，继续排查网关之后的运动控制链路。
+
+姿态判断和推荐调用顺序见[运动状态与命令下发](sdk_state_zh.md#起立后开始移动的推荐顺序)。
+
 ## 5. 函数成功但动作没有完成
 
 为一次命令记录以下时间线：
@@ -150,9 +166,24 @@ SDK 回调由 I/O 线程触发。回调中执行文件 I/O、数据库写入、�
 
 尤其不要在任何 SDK 回调中调用 `block=true` 或 `timeout_ms>0` 的同步操作。完整线程模型见[回调参考](sdk_callback_zh.md)。
 
-## 8. 自动重连后的状态恢复
+## 8. 连接恢复后的状态恢复
 
-自动重连解决的是传输连接恢复，不会替应用恢复全部业务语义。连接重新到达 `CONNECTED` 后：
+需要区分两种恢复：
+
+- `HANDSHAKING` + `SESSION_RECOVERY_*`：逻辑 session 失效，SDK 在当前 socket
+  上重新发送 `1000`；只有握手成功并收到有效 `1004` 后才回到 `CONNECTED`。
+- `RECONNECTING` + `TRANSPORT_RECOVERY_*`：transport/socket 失效，且
+  `auto_reconnect=true` 时 SDK 才重建连接。
+
+Transport 恢复中，新 socket 的 `1000` ACK 成功并不立即代表恢复完成。SDK 会继续停留在
+`RECONNECTING`，直到收到新的有效 RobotState，再进入 `CONNECTED` 并发送
+`TRANSPORT_RECOVERY_SUCCEEDED`。ACK 后超过 `state_timeout_ms` 仍无新 RobotState
+属于可预期的重新建连场景。
+
+session/transport 失效时 lowlevel 会立即停止。两类恢复成功后都不会自动恢复控制权或
+重新进入 lowlevel。
+
+两类恢复都不会替应用恢复全部业务语义。连接重新到达 `CONNECTED` 后：
 
 1. 重新读取并记录设备与系统版本信息。
 2. 重新确认控制权，不能沿用断线前的 `has_control`。
@@ -161,6 +192,51 @@ SDK 回调由 I/O 线程触发。回调中执行文件 I/O、数据库写入、�
 5. 不要自动重放可能导致运动的历史命令。
 
 频繁进入 `RECONNECTING` 通常应先排查物理链路、供电、IP 变化和路由，而不是单纯缩短重连间隔。
+频繁进入 `SESSION_RECOVERY_STARTED` 则说明 transport 仍可收到数据但 session
+健康检查失败，应重点检查网关 3 秒会话超时、心跳和 RobotState 推送。
+
+## 9. lowlevel 会话与关节控制异常
+
+lowlevel 排查依赖两个状态源：`IsLowlevelActive()`（会话是否切入）和设备侧日志。
+接口与流程见 [SDKClient 类接口文档](sdk_client_api_zh.md)，端口与帧格式见 [SDK 网络架构图](sdk_network_zh.md)。
+
+### 切入失败：`[ERROR] Lowlevel session not granted`
+
+示例在 15s 内未等到切入回包 `granted`。可能原因与排查方法：
+
+1. **残留会话 / lease 未释放**：上一个客户端异常退出，设备侧会话仍在 lease 有效期内，切入回包 `busy`。
+   属于预期场景：保持示例的重试节奏（总超时 15s、每 500ms 重发 `EnterLowlevel`），等 lease 超时后设备自动释放即可切入。
+2. **网关拒绝**：查设备侧网关日志中 1060 请求的应答 `status` 与 `terminate_reason`，
+   确认被拒原因（如控制权不在本 SDK、当前机型不支持 lowlevel）。
+3. **设备侧 lowlevel controller 异常**：回包长时间既无 `granted` 也无 `busy` 时，
+   查设备侧日志确认 lowlevel 服务是否正常运行。
+
+### 8084 无关节数据：`[ERROR] No joint data received on port 8084`
+
+已 `granted` 但等待关节基线超时。按顺序检查：
+
+1. **协议版本不匹配**：核对 `ProtocolVersion()` 与机器人系统版本（见第 3 节的版本记录方法）。
+2. **设备未推送**：调用 `QueryLowlevelState()` 确认设备侧会话仍处于 `granted`；
+   会话被释放（`released`）时 SDK 不会收到推送。
+3. **端口被占**：本机 `8084` 被其他进程占用时 SDK 无法 bind 监听，
+   用 `ss -lun | grep 8084` 检查占用情况。
+
+### `JointControl` 返回 `operation_not_permitted`
+
+门禁拒绝：`IsLowlevelActive() == false`，即尚未切入成功，或会话已被释放
+（设备侧 lease 超时、会话被其他客户端接管）。先用 `QueryLowlevelState()` 确认会话状态，
+必要时重新 `EnterLowlevel()`，再恢复 1kHz 发送。
+
+### 偶发 `Connect` ShakeHand failed
+
+网络抖动导致握手超时，属偶发链路问题而非 SDK 缺陷。建议改用异步连接 + 超时等待重试
+（参考 `example/` 目录示例的写法）；若频繁出现，按第 2、3 节排查物理链路、路由与目标地址。
+
+### `[ERROR] Sine joints not found in baseline`
+
+基线中找不到示例硬编码的正弦关节名，通常是**跑错示例**：连接的是人形机器人却运行犬型示例
+（犬型基线为 `fl4_foot` 等足端关节，人形为 `arm_left_joint_5` 等手臂关节），或反之。
+关节名以设备上报为准：打印 `OnLowlevelStateData` 回调中的 `joint_name`，选择与机型匹配的示例。
 
 ## 问题反馈模板
 
@@ -174,6 +250,7 @@ SDK 版本：
 主机系统与架构：
 传输协议 / 目标 IP / 端口：
 是否启用自动重连：
+是否启用 session recovery / 参数：
 是否有 APP 或其他 SDK 客户端同时连接：
 问题发生时间：
 预期行为：

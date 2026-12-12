@@ -36,6 +36,12 @@ Describes the connection state between the SDK client and the robot.
 | `CONNECTED` | 4 | Connected |
 | `RECONNECTING` | 5 | Reconnecting |
 
+`HANDSHAKING` is used for both the initial handshake and logical session
+recovery. During session recovery the socket remains open, ordinary business
+writes are rejected, and `IsConnected()` returns `false`. The
+`ConnectionStateEvent.reason` field distinguishes the initial connection from
+`SESSION_RECOVERY_*` events.
+
 **Usage Example:**
 
 ```cpp
@@ -74,13 +80,18 @@ struct ConnectionConfig
 **Description:**  
 Configures SDK client connection parameters and reconnection behavior.
 
+All duration fields must meet the minimum values specified below. The SDK does
+not automatically correct invalid configuration. `Connect()` returns
+`std::errc::invalid_argument` and the connection state remains `DISCONNECTED`.
+
 **Member Variables:**
 
 | Member Name | Type | Default Value | Description |
 |:--|:--|:--|:--|
 | `connect_timeout_ms` | `int` | `5000` | Connection timeout in milliseconds, minimum value 500ms |
-| `auto_reconnect` | `bool` | `false` | Whether to enable auto-reconnection |
+| `auto_reconnect` | `bool` | `false` | Whether to rebuild the transport after a transport failure |
 | `reconnect_interval_ms` | `int` | `1000` | Reconnection interval in milliseconds, minimum value 500ms |
+| `session_recovery` | `SessionRecoveryConfig` | See below | Logical session recovery policy |
 
 ---
 
@@ -104,7 +115,8 @@ The timeout duration for connection operations, measured in milliseconds. If a s
 **Type:** `bool`  
 **Default Value:** `false`  
 **Description:**  
-Whether to enable auto-reconnection. When enabled, if the connection unexpectedly disconnects, the SDK will automatically attempt to reconnect.
+Whether the SDK may rebuild the transport/socket after an explicit transport
+failure. This option does not control logical session recovery.
 
 **Behavior:**
 - `false`: Auto-reconnection disabled; connection must be reestablished by manually calling `Connect()`
@@ -113,6 +125,62 @@ Whether to enable auto-reconnection. When enabled, if the connection unexpectedl
 **Note:**
 - Auto-reconnection is only triggered on unexpected disconnection, not on intentional `Disconnect()` calls
 - During reconnection attempts, the connection state is `ConnectionState::RECONNECTING`
+- After a new socket is established and the `1000` ACK succeeds, the SDK remains
+  `RECONNECTING`. It returns to `CONNECTED` and emits
+  `TRANSPORT_RECOVERY_SUCCEEDED` only after a new valid RobotState arrives.
+- If no new RobotState arrives within `state_timeout_ms` after the ACK, the SDK
+  treats the transport as not yet usable and starts another transport reconnect.
+
+---
+
+### SessionRecoveryConfig
+
+```cpp
+struct SessionRecoveryConfig {
+  bool enabled = true;
+  int state_timeout_ms = 2800;
+  int max_attempts = 4;
+  int retry_interval_ms = 500;
+  int max_duration_ms = 5000;
+};
+```
+
+| Member | Default | Description |
+|:--|--:|:--|
+| `enabled` | `true` | Re-handshake an invalid logical session on the current socket |
+| `state_timeout_ms` | `2800` | Maximum accepted age of a valid `1004` RobotState, and the wait limit for a fresh RobotState after a transport ACK; minimum `500ms` |
+| `max_attempts` | `4` | Maximum `1000` re-handshake attempts in one recovery episode; minimum `1` |
+| `retry_interval_ms` | `500` | Interval between re-handshake attempts; minimum `1ms` |
+| `max_duration_ms` | `5000` | Overall budget for indeterminate or ACK-timeout recovery; minimum `1ms` |
+
+Session recovery is independent from `auto_reconnect`. Recovery succeeds only
+after both a successful `1000` ACK and a subsequent valid `1004` RobotState.
+
+When session or transport invalidation is detected, the SDK immediately stops
+the local lowlevel session. Successful recovery does not automatically restore
+control ownership, re-enter lowlevel, replay motion commands, or resume business
+tasks.
+
+The numeric session recovery fields must remain valid even when
+`session_recovery.enabled` is `false`. If any field is below its minimum,
+`Connect()` returns `std::errc::invalid_argument`.
+
+### ConnectionStateEvent
+
+```cpp
+struct ConnectionStateEvent {
+  ConnectionState old_state;
+  ConnectionState new_state;
+  ConnectionTransitionReason reason;
+  uint32_t recovery_attempt;
+  uint32_t recovery_max_attempts;
+  std::string detail;
+  std::error_code error;
+};
+```
+
+Register this event through `SDKClient::SetConnectionStateHandler()`. The
+callback runs on an existing SDK control thread and must return quickly.
 
 ---
 
@@ -126,6 +194,9 @@ The interval time for auto-reconnection attempts, measured in milliseconds. Only
 **Limitations:**
 - Minimum value: 500ms
 - Recommended value: 1000-5000ms
+
+If the value is below `500ms`, `Connect()` returns
+`std::errc::invalid_argument`; the SDK does not adjust it automatically.
 
 ---
 

@@ -24,6 +24,8 @@ enum class Errc {
   ControlledDenial = 10002,
   ConnectFailed = 10003,
   UnsupportedDeviceOperation = 10004,
+  SessionLost = 10005,
+  TransportLost = 10006,
   UnknownError = 19999
 };
 ```
@@ -36,6 +38,8 @@ enum class Errc {
 | `Errc::ControlledDenial` | 10002 | `Robot Controlled denial of service` | The robot is controlled by another client |
 | `Errc::ConnectFailed` | 10003 | `Robot Connect failed` | The SDK failed to connect to the robot |
 | `Errc::UnsupportedDeviceOperation` | 10004 | `Operation is not supported by the current device type` | The current `DeviceType` does not support the requested interface |
+| `Errc::SessionLost` | 10005 | `Robot session lost` | The logical session could not be recovered or automatic recovery is disabled |
+| `Errc::TransportLost` | 10006 | `Robot transport lost` | The network/transport failed and automatic transport reconnection is unavailable |
 | `Errc::UnknownError` | 19999 | `Robot Unknown error` | Unclassified internal SDK error |
 
 Compare errors using the enum instead of comparing raw integer values in application code.

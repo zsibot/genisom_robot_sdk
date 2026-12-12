@@ -3,6 +3,60 @@
 This document records the feature updates, improvements, and bug fixes for each version of the Robot SDK.
 
 ---
+## [v1.1.0] - 2026-11-20
+
+### ✨ New Features
+- Added configurable logical session recovery through
+  `ConnectionConfig::session_recovery`.
+- Added `SDKClient::SetConnectionStateHandler()` and
+  `ConnectionStateEvent` for reporting connection, session recovery, and
+  transport recovery progress.
+- Added `Errc::SessionLost` (`10005`) and `Errc::TransportLost` (`10006`).
+
+### 🐛 Bug Fixes
+- Separated logical session invalidation from transport failure. A missing or
+  rejected gateway session is repaired by sending a new `1000` handshake on the
+  existing UDP transport; `auto_reconnect` is now consulted only after a
+  transport failure.
+- A successful session recovery now requires both a successful `1000` ACK and
+  a subsequent valid `1004` RobotState.
+- RobotState watchdog recovery now accepts the first `1000` ACK received by a
+  read armed before the logical session generation changed, while still
+  rejecting other stale session frames.
+- Transport recovery keeps the public state at `RECONNECTING` after a successful
+  `1000` ACK and completes only after a new valid RobotState.
+- Added RobotState freshness monitoring, stale-generation rejection, bounded
+  recovery attempts, and one final `SessionLost` or `TransportLost`
+  notification per failure episode.
+- When `auto_reconnect=false`, business write failures now mark the transport
+  disconnected and report `TransportLost` instead of leaving the SDK
+  permanently reporting `CONNECTED`.
+- Invalid `ConnectionConfig` values are rejected by `Connect()` with
+  `std::errc::invalid_argument`; the SDK no longer silently clamps them.
+- Serialized all heartbeat, handshake, watchdog, recovery, and reconnect timer
+  operations so user-thread disconnect and recovery-thread rearming cannot
+  access the same Asio timer concurrently.
+- Serialized business-write admission with the transition into session
+  recovery, and rejected transport callbacks or pending writes from older
+  transport generations.
+- WebSocket disconnects and transport rebuilds now cancel every pending accepted
+  write with `std::errc::operation_canceled`.
+- Session or transport invalidation now stops local lowlevel sessions before
+  recovery or terminal disconnection.
+- Fixed SDK destruction when I/O callbacks still retain the implementation:
+  control threads are joined and completion queues are drained before the
+  object and transports are released.
+
+### ⚠️ Compatibility
+- `ConnectionConfig` now contains `SessionRecoveryConfig`, so its public layout
+  and the library ABI have changed. Applications must rebuild and relink against
+  this release; do not load this library into binaries built with the previous
+  SDK headers.
+- Session recovery is enabled by default. Applications that want the previous
+  no-rehandshake behavior can set
+  `ConnectionConfig::session_recovery.enabled = false`.
+
+---
 ## [v0.2.3] - 2026
 
 ### 📝 Notes

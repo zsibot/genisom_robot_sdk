@@ -32,7 +32,9 @@ SDK 提供两个回调接口，分工明确：
 
 ## 线程模型与使用约束（务必阅读）
 
-**所有回调函数都在 SDK 内部的 I/O 线程上执行**，请遵守以下约束：
+Handler 数据/控制回调在 SDK 内部 transport I/O 线程上执行；
+`SDKClient::SetConnectionStateHandler()` 的连接状态事件在已有
+supervisor/reconnect I/O 线程上串行执行。两类回调都不新增线程，请遵守以下约束：
 
 1. **必须轻量**：回调中只做数据拷贝、标志置位等快速操作。
    耗时操作（数据库写入、文件 I/O、复杂计算、网络请求）应把数据复制后投递到自己的线程/线程池处理。
@@ -40,7 +42,8 @@ SDK 提供两个回调接口，分工明确：
    同步接口需要等待 I/O 线程上的后续事件才能完成，而 I/O 线程正被你的回调占用——调用无法完成，只能等待到超时。
    如果确实需要在回调中触发 SDK 操作，请投递到其他线程执行，或使用异步形式。
 3. **注意数据竞争**：回调线程与用户主线程并发运行，共享数据需加锁或使用原子变量。
-4. **不得抛出异常**：不要让任何异常越过回调边界。SDK 会捕获 `std::exception` 和未知异常、
+4. **不要在回调中销毁 `SDKClient` 或其 Handler**。请在进入回调的外部线程中结束 SDK 生命周期。
+5. **不得抛出异常**：不要让任何异常越过回调边界。SDK 会捕获 `std::exception` 和未知异常、
    输出错误日志并丢弃当前回调事件，以保护内部 I/O 线程；但异常的业务恢复、告警和数据补偿仍应由应用自行处理。
 
 ```cpp
@@ -118,6 +121,29 @@ class ROBOT_EXPORT_API IDataCallback {
 | `OnControlAvailable(const ControlAvailableInfo&)` | 控制权变为可申请 | 通常是控制方断开时 |
 
 > 控制权事件的正确处理方式是状态机编程的关键，详见 [控制权说明](sdk_control_ownership_zh.md)。
+
+### Lowlevel V2 复合状态数据（切入会话后推送）
+
+犬型 `IDogDataCallback` 和人形 `IHumanoidDataCallback` 使用同一个回调：
+
+```cpp
+virtual void OnLowlevelStateData(const LowlevelStateData& data) {}
+```
+
+`LowlevelStateData` 同时包含：
+
+- `sequence`
+- `joints`：关节名称、位置、速度、力矩、温度、电压、使能状态和错误码
+- `imus`：IMU 名称和 `ImuData`
+
+lowlevel 会话 `granted` 后，SDK 绑定本地 UDP `8084`；关节和 IMU 通过同一个复合帧上报。
+切出会话、主 session 失效、transport 失效或断开连接后，SDK 会立即停止本地 lowlevel
+会话和状态监听。session/transport 恢复成功后不会自动重新进入 lowlevel，应用必须重新
+执行切入流程。
+
+> **注意：** 回调运行在 SDK 内部接收线程，必须保持轻量，只做数据拷贝或缓存最新帧。
+
+---
 
 ## IControlCallback — 控制命令应答
 
@@ -322,6 +348,7 @@ client.SetControlCallback(std::make_shared<MyControlCallback>());
 ## 注意事项汇总
 
 - 回调在 SDK I/O 线程执行：**要轻量、禁阻塞、禁同步 SDK 调用、注意线程安全、勿抛异常**。
+- Lowlevel 数据回调 `OnLowlevelStateData()` 在内部接收线程触发，同样必须轻量；数据仅在 lowlevel 会话切入期间推送。
 - 应答 ≠ 动作完成：动作完成情况看 `RobotState`，任务完成情况看 `OnTaskStateData()`。
 - 是否属于业务终态取决于具体回调；例如 `OnDockConnectionAck()` 即使携带 `error_code`，也只表示请求是否被接受。
 - 回调对象通过 `shared_ptr` 注册，SDK 内部会持有引用；用户可以安全地替换回调，传入 `nullptr` 可取消注册。

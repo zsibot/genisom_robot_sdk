@@ -11,6 +11,7 @@ The types fall into three practical categories:
 |:--|:--|:--|
 | **Command parameters (input)** | `CameraBitrateCmd`, `LedCommand`, `PowerCtrlCfg`, `PosControlCmd`, `JointControlTarget` | Filled in by the caller to tell the robot what to do |
 | **Acknowledgments (output)** | `TakeControlAck`, `PowerCtrlAck`, `LedAutoModeAck`, etc. | Returned via `IControlCallback`, reporting how the command went |
+| **Reported data (push)** | `RobotState`, `ImuData`, `FaultData`, `TaskStateInfo`, `LowlevelJointState`, etc. | Pushed continuously via `IDataCallback`, describing the robot's current state |
 
 ## Quick Navigation
 
@@ -26,6 +27,7 @@ The types fall into three practical categories:
 | [Peripheral Power](#peripheral-power) | `PeripheralPower`, `PowerCtrlCfg`, `PowerCtrlAck` |
 | [LED](#led) | `LedId`, `LedEffect`, `LedColor`, `LedCommand`, etc. |
 | [Position Control](#position-control) | `PosControlCmd` |
+| [Lowlevel Control](#lowlevel-control) | `LowlevelJointState`, `JointControlTarget` |
 
 ---
 
@@ -494,6 +496,7 @@ request cannot bypass the speed-level limit.
 | `ESTOP` | 15 | Emergency stop |
 | `FALL` | 16 | Fallen |
 | `LOCAL_REMOTE` | 17 | Local remote control |
+| `LOW_LEVEL` | 18 | Low-level control |
 
 `SwitchRemoteState()` / `SwitchIdleState()` switch between `REMOTE` and `IDLE`.
 `REMOTE` and `LOCAL_REMOTE` are distinct states, reported as 2 and 17,
@@ -740,6 +743,61 @@ struct PosControlCmd {
 
 Target body pose in position-control posture, used with `PosMove()` (enter the position-control
 posture first via `PosControl()`).
+
+---
+
+## Lowlevel Control
+
+Types for lowlevel direct joint control, supported by both dog models (`DogHandler`) and
+humanoids (`HumanoidHandler`). After a lowlevel session is entered (`EnterLowlevel()`,
+ACK status=granted), the SDK automatically binds local UDP port 8084 to receive data,
+and joint control commands are sent to the device over UDP 8083; joint and IMU data from the same
+frame are reported through `OnLowlevelStateData()`.
+See [SDKClient API Reference](sdk_client_api_en.md#lowlevel-control) for interface details,
+and `example/dog_lowlevel_control.cpp` and `example/humanoid_lowlevel_control.cpp` for
+complete examples.
+
+### LowlevelJointState
+
+```cpp
+struct LowlevelJointState
+```
+
+Lowlevel joint data. Continuously pushed by the robot over UDP port `8084` after a session is
+entered, reported via `OnLowlevelStateData()`; each delivery carries the state of all joints
+in the current frame.
+
+| Member | Type | Description |
+|:--|:--|:--|
+| `joint_name` | `std::string` | Joint name |
+| `position` | `float` | Joint position (rad) |
+| `velocity` | `float` | Joint velocity (rad/s) |
+| `effort` | `float` | Joint torque (N·m) |
+| `temp` | `float` | Motor temperature (°C) |
+| `voltage` | `float` | Motor voltage (V) |
+| `enable` | `int32_t` | Motor enable state: `1` = enabled, `0` = disabled |
+| `error` | `int32_t` | Joint error code |
+
+---
+
+### JointControlTarget
+
+```cpp
+struct JointControlTarget
+```
+
+Lowlevel joint control target, the input to `JointControl()`. It can be sent only after the
+session is entered and the ACK reports status=granted (earlier calls return
+`operation_not_permitted`); sending continuously at 1kHz is recommended.
+
+| Member | Type | Description |
+|:--|:--|:--|
+| `joint_name` | `std::string` | Joint name (ASCII encoded, at most 30 bytes; longer values are invalid) |
+| `position` | `float` | Target position (rad) |
+| `velocity` | `float` | Target velocity (rad/s) |
+| `effort` | `float` | Feedforward torque (N·m) |
+| `kp` | `float` | Position stiffness |
+| `kd` | `float` | Velocity damping |
 
 ---
 

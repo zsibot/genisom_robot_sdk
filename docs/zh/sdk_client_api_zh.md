@@ -5,6 +5,8 @@
 `SDKClient` 是机器人 SDK 的核心类，**只负责连接管理**（连接、断开与自动重连）；
 具体命令按机型拆分到两个处理器（Handler）上，通过 `sdk_client.GetDogHandler()` / `sdk_client.GetHumanoidHandler()` 获取：
 
+- **`DogHandler`**：犬型命令，约 50 个接口，覆盖运动姿态控制、速度控制、灯光、数据上报配置、充电桩配对、控制权管理、相机、回充/离桩任务、外设电源与 LED 灯效，并提供 [Lowlevel 控制](#lowlevel-控制)；
+- **`HumanoidHandler`**：人形命令，约 9 个接口（站立、行走、Passive、速度、IMU 上报配置、软件急停/恢复等），同样提供 [Lowlevel 控制](#lowlevel-控制)。
 
 数据/控制回调通过 `handler->SetDataCallback()` / `handler->SetControlCallback()` 设置（见[回调设置](#回调设置)）。
 
@@ -32,6 +34,10 @@ dog->SetDataCallback(my_data_callback);          // 回调注册在 Handler 上
 
 - **异步模式**（`timeout_ms = 0`）：函数立即返回，返回值仅表示命令**是否进入发送流程**，发送结果通过 `handler` 通知。
 - **同步模式**（`timeout_ms > 0`）：函数阻塞直到发送完成或超时，返回值即发送结果。
+
+已经受理但尚未完成的异步写请求，在用户断开、transport 重建或旧写代际失效时会收到
+`std::errc::operation_canceled`。每个已受理的写请求都会收到一次完成回调；发送取消
+不代表机器人执行了业务命令，也不应据此等待业务 ACK。
 
 > **不要在回调函数中使用同步模式**。发送完成事件也依赖当前 I/O 线程，调用将无法完成并一直等待到超时，详见 [回调文档的线程模型](sdk_callback_zh.md)。
 
@@ -92,6 +98,7 @@ SDK 扩展错误码：
 | [任务与状态切换](#任务与状态切换) | `StartRechargeTask`、`StopRechargeTask`、`StartUnDockTask`、`StopUnDockTask`、`SwitchRemoteState`、`SwitchIdleState` | `DogHandler` |
 | [外设电源](#外设电源) | `SetPeriphPower`、`GetPeriphPower` | `DogHandler` |
 | [LED 灯效](#led-灯效) | `SetLedAutoMode`、`GetLedAutoMode`、`SetLedCommand` | `DogHandler` |
+| [Lowlevel 控制](#lowlevel-控制) | `EnterLowlevel`、`QueryLowlevelState`、`ExitLowlevel`、`IsLowlevelActive`、`JointControl` | `DogHandler` / `HumanoidHandler` |
 | [版本与设备信息](#版本与设备信息) | `Version`、`ProtocolVersion`、`SystemVersion`、`GetDeviceInfo` | `SDKClient` |
 
 ## 类型定义
@@ -100,7 +107,7 @@ SDK 扩展错误码：
 |:--|:--|:--|
 | `ConnectHandler` | `std::function<void(const std::error_code&)>` | 连接完成回调 |
 | `DisConnectHandler` | `std::function<void(const std::error_code&)>` | 断开完成回调 |
-| `ErrorHandler` | `std::function<void(const std::error_code&)>` | SDK 内部错误回调（构造时传入） |
+| `ErrorHandler` | `std::function<void(const std::error_code&)>` | 最终恢复失败回调（构造时传入） |
 | `WriteHandler` | `std::function<void(const std::error_code&, std::size_t)>` | 命令发送完成回调 |
 
 ---
@@ -119,7 +126,7 @@ SDKClient(ErrorHandler error_callback = [](const std::error_code&) {},
 
 | 参数名 | 类型 | 默认值 | 说明 |
 |:--|:--|:--|:--|
-| `error_callback` | `ErrorHandler` | 空回调 | SDK 内部通信异常回调 |
+| `error_callback` | `ErrorHandler` | 空回调 | 一次故障最终无法恢复时通知 `SessionLost` 或 `TransportLost`；同一故障只通知一次 |
 | `connection_config` | `ConnectionConfig` | 默认配置 | 连接超时、自动重连等配置，见 [连接配置文档](sdk_connection_zh.md) |
 | `type` | `TransportProtocol` | `Udp` | 传输协议：`Udp`（端口 8082）或 `WebSocket`（端口 8081） |
 
@@ -199,6 +206,32 @@ ConnectionState GetConnectionState() const
 
 返回 `ConnectionState` 枚举（`DISCONNECTED` / `CONNECTING` / `HANDSHAKING` / `CONNECTED` / `DISCONNECTING` / `RECONNECTING`），
 详见 [连接配置文档](sdk_connection_zh.md)。
+
+---
+
+### SetConnectionStateHandler — 设置连接状态回调
+
+```cpp
+void SetConnectionStateHandler(ConnectionStateHandler handler);
+```
+
+注册连接状态变化和 session 恢复进度回调。典型事件包括：
+
+```text
+SESSION_RECOVERY_STARTED
+SESSION_RECOVERY_ATTEMPT
+SESSION_RECOVERY_SUCCEEDED
+SESSION_RECOVERY_FAILED
+TRANSPORT_RECOVERY_STARTED
+TRANSPORT_RECOVERY_SUCCEEDED
+TRANSPORT_RECOVERY_FAILED
+```
+
+`SESSION_RECOVERY_SUCCEEDED` 和 `TRANSPORT_RECOVERY_SUCCEEDED` 都只会在收到
+握手后新的有效 RobotState 后发出。收到 `1000` ACK 本身不会触发成功事件。
+
+传入空函数可取消注册。回调运行在 SDK 已有控制线程上，必须快速返回；
+禁止执行阻塞 I/O、复杂计算或同步 SDK 接口。
 
 ---
 
@@ -309,6 +342,12 @@ std::error_code Move(float left_right, float forward_back, float yaw,
 控制机器人移动。三个参数均为归一化比例值，实际速度由当前速度等级（`SetSpeed`）决定，
 映射关系见 [SpeedLevel 限速表](sdk_type_zh.md#speedlevel--速度等级)。最新一条 Move 指令在机器人侧维持 1 秒，
 持续运动需要周期发送（建议 10–20 Hz）。
+
+> **前置条件：** 当前姿态必须支持移动。`StandUp()` 后应等待
+> `RobotState::motion_status == MOTION_STATUS_WALK`，不要把 `MOTION_STATUS_STAND_UP`
+> 或 `OnStandUp()` ACK 当成起立完成。`SetSpeed()` 成功也不能替代姿态就绪判断。
+> 从卧倒开始业务时，建议先确认 `WALK`，再切档并发送首条 `Move()`。详见
+> [运动状态与命令下发](sdk_state_zh.md#起立后开始移动的推荐顺序)。
 
 **参数：**
 
@@ -717,7 +756,9 @@ const std::string& ProtocolVersion() const
 const std::string& SystemVersion() const
 ```
 
-返回机器人端系统版本号。**仅在握手成功后有效**，未连接时为空字符串。
+返回机器人端系统版本号。**仅在当前连接握手成功后有效**。连接失败、
+session 失效或调用 `Disconnect()` 后会清空缓存并返回空字符串，重新握手
+成功后才能再次获取。
 
 ### GetDeviceInfo — 获取设备信息
 
@@ -749,6 +790,168 @@ if (!ec) {
 
 ---
 
+## Lowlevel 控制
+
+Lowlevel 会话用于关节级直接控制：切入会话后，SDK 经专用二进制 UDP 通道以 1kHz 量级
+下发关节目标（`JointControl`），并通过 UDP 8084 接收关节与 IMU 复合状态帧。
+端口分配与二进制帧格式见 [SDK 网络架构图](sdk_network_zh.md)。
+
+会话管理与关节控制接口在 `DogHandler` 与 `HumanoidHandler` 上**签名完全相同**，下文以 `handler` 指代任一处理器。
+
+数据流总览：
+
+- `EnterLowlevel()` 切入成功（回包 `status=granted`）后，SDK 自动 bind 本地 8084 端口并启动接收线程，
+  解析后的复合帧通过 `OnLowlevelStateData(const LowlevelStateData&)` 一次派发全部关节和 IMU
+  （`LowlevelJointState` 含 `joint_name/position/velocity/effort/temp/voltage/enable/error`）。
+  **回调在接收线程上调用，必须轻量**：只做数据拷贝/校验，耗时处理交给应用工作线程。
+- 切出会话、会话被设备释放或断开连接时，SDK 自动停止监听。
+
+### EnterLowlevel — 切入 lowlevel 会话
+
+```cpp
+std::error_code EnterLowlevel(const std::string& request_id, int timeout_ms = 0,
+                              WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+切入 lowlevel 会话（协议帧 1060）。切入成功回包 `status=granted`，设备分配 `session_id`，
+SDK 自动缓存，后续切出/查询自动复用，无需调用方管理。
+
+**参数：**
+
+| 参数名 | 类型 | 说明 |
+|:--|:--|:--|
+| `request_id` | `std::string` | 请求标识，由调用方填充；切入/切出期间保持同一个 |
+| `timeout_ms` / `handler` | — | 公共参数，见[同步与异步](#1-同步与异步两种调用模式) |
+
+**返回值：** 仅表示命令是否成功发出；是否切入成功以回包为准——`granted` 后 `IsLowlevelActive()` 变为 `true`。
+
+> **busy 重试建议**：设备侧可能存在残留会话（lease 未释放），导致切入回包 `busy`。
+> 建议参考示例 `example/dog_lowlevel_control.cpp` / `example/humanoid_lowlevel_control.cpp` 的做法：
+> 总超时 15s，未 granted 时每 500ms 重发一次 `EnterLowlevel`。
+> 排查方法见 [故障排查指南](sdk_troubleshooting_zh.md)。
+
+### QueryLowlevelState — 查询会话状态
+
+```cpp
+std::error_code QueryLowlevelState(int timeout_ms = 0,
+                                   WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+查询当前 lowlevel 会话状态（协议帧 1062），自动复用切入时缓存的 `request_id` 与 `session_id`。
+回包 `status=granted` 表示会话运行中；`status=released` 表示会话已释放（`IsLowlevelActive()` 随之清为 `false`）。
+
+### ExitLowlevel — 切出 lowlevel 会话
+
+```cpp
+std::error_code ExitLowlevel(int timeout_ms = 0,
+                             WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+切出 lowlevel 会话（协议帧 1063），自动复用切入时缓存的 `request_id` 与 `session_id`。
+切出成功回包 `status=accepted`，SDK 停止 8084 监听并将 `IsLowlevelActive()` 清为 `false`。
+建议退出前显式调用，让设备侧尽快释放会话。
+
+### IsLowlevelActive — 是否处于切入状态
+
+```cpp
+bool IsLowlevelActive() const
+```
+
+返回当前是否处于 lowlevel 切入状态。**由回包驱动**：切入回包 `granted` 置 `true`，
+切出回包 `accepted` 或查询回包 `released` 清 `false`。该状态是 `JointControl` 的门禁条件。
+
+### JointControl — 关节控制
+
+```cpp
+std::error_code JointControl(const std::vector<JointControlTarget>& targets, int timeout_ms = 0,
+                             WriteHandler handler = [](const std::error_code&, std::size_t) {})
+```
+
+发送一帧关节控制目标，经端口 8083 二进制下发，**fire-and-forget 无回执**；
+典型用法是 **1kHz 持续发送**。
+
+**门禁：** `IsLowlevelActive() == false`（未切入或会话已释放）时直接返回
+`std::errc::operation_not_permitted`，不发送。
+
+**参数：**
+
+| 参数名 | 类型 | 说明 |
+|:--|:--|:--|
+| `targets` | `std::vector<JointControlTarget>` | 关节级部分更新；未提供关节沿用上一帧命令 |
+
+**返回值：** 未知/重复关节、非法数值、负 `kp/kd` 等情况返回 `std::errc::invalid_argument`；发送帧始终为元数据中的完整关节集合。
+
+`JointControlTarget` 字段（定义见 [数据类型文档](sdk_type_zh.md)）：
+
+| 字段 | 类型 | 说明 |
+|:--|:--|:--|
+| `joint_name` | `std::string` | 关节名，以设备上报（`OnLowlevelStateData`）为准 |
+| `position` | `float` | 目标位置（rad） |
+| `velocity` | `float` | 目标速度（rad/s） |
+| `effort` | `float` | 前馈力矩（N·m） |
+| `kp` | `float` | 位置刚度 |
+| `kd` | `float` | 速度阻尼 |
+
+### 典型流程
+
+完整示例见 `example/dog_lowlevel_control.cpp` / `example/humanoid_lowlevel_control.cpp`，核心骨架：
+
+```cpp
+auto handler = sdk_client.GetHumanoidHandler();
+handler->SetDataCallback(data_callback);  // OnLowlevelStateData 缓存首帧作为姿态基线
+sdk_client.Connect(ip, port, true);
+
+// 切入：busy 时每 500ms 重发，总超时 15s
+for (int waited = 0; !handler->IsLowlevelActive() && waited < 15000; waited += 500) {
+    handler->EnterLowlevel("my-lowlevel-session", 500);
+    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+}
+// 等 OnLowlevelStateData 首帧 → 得到基线
+while (running) {
+    /* 正弦关节 q = baseline + amp*sin(wt)；其余关节 hold 基线（qd=0） */
+    handler->JointControl(targets);       // 1kHz 持续发送
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+handler->ExitLowlevel(500);
+sdk_client.Disconnect(true);
+```
+
+### 机型关节名称一览
+
+`JointControl` 的 `joint_name` 与 `LowlevelJointState.joint_name` 使用设备端
+robot_hal 配置中的关节命名。常用机型如下：
+
+**人形机器人（24 关节）**
+
+| 部位 | 关节名称 | 数量 |
+|---|---|---|
+| 左臂 | `arm_left_joint_1` ~ `arm_left_joint_5` | 5 |
+| 右臂 | `arm_right_joint_1` ~ `arm_right_joint_5` | 5 |
+| 左腿 | `leg_left_joint_1` ~ `leg_left_joint_6` | 6 |
+| 右腿 | `leg_right_joint_1` ~ `leg_right_joint_6` | 6 |
+| 腰部 | `waist_joint_1` ~ `waist_joint_2` | 2 |
+
+其中 `arm_*_joint_5` 为腕部关节（HIL 测试中的正弦激励点）。
+
+**L2 系列（16 关节）**
+
+| 轴位 | 关节名称（每腿 4 轴） | 说明 |
+|---|---|---|
+| 1 | `<腿>1_hip_roll` | 髋侧摆 |
+| 2 | `<腿>2_hip_pitch` | 髋俯仰 |
+| 3 | `<腿>3_knee_pitch` | 膝俯仰 |
+| 4 | `<腿>4_foot` | 末端轮足 |
+
+`<腿>` 为 `fl` / `fr` / `bl` / `br`（前左/前右/后左/后右），如 `fl1_hip_roll`、
+`br4_foot`。M1 系列采用相同命名规则。
+
+关节位置限位左右镜像（如 L2 的 `fl1_hip_roll` 为 [-0.96, 0] rad、`fr1_hip_roll`
+为 [0, 0.96] rad），完整限位以设备端 `robot_hal.yaml` 为准。示例中已实现的正弦
+演示：人形双腕（`arm_left_joint_5` / `arm_right_joint_5`，0.2Hz ±0.5rad）、
+L2/M1 四轮足（`*4_foot`，0.5Hz ±1.0rad）。
+
+---
+
 ## 完整示例
 
 ```cpp
@@ -777,10 +980,13 @@ int main() {
 ```
 
 更多示例见工程 `example/` 目录：`control.cpp`（运动控制）、`take_control.cpp`（控制权）、
+`led.cpp`（灯效）、`recharge.cpp`（回充任务）、`dog_lowlevel_control.cpp` /
+`humanoid_lowlevel_control.cpp`（lowlevel 关节控制）等。
 
 ## 相关文档
 
 - [Callback 回调接口](sdk_callback_zh.md) — 数据上报与命令应答
+- [SDK 网络架构图](sdk_network_zh.md) — 端口分配与 lowlevel 二进制帧格式
 - [数据类型文档](sdk_type_zh.md) — 接口参数与状态结构体定义
 - [连接配置文档](sdk_connection_zh.md) — 连接参数、超时与自动重连
 - [SDK 错误码文档](sdk_error_zh.md) — 错误码定义与判断方法

@@ -65,6 +65,9 @@ class ROBOT_EXPORT_API IDogDataCallback {
   /// @brief Final result of a dock connect/disconnect operation (type 1024).
   virtual void OnDockConnectionResult(const DockConnectionResult& result) {}
 
+  /// @brief V2 compound lowlevel state callback (UDP port 8084).
+  virtual void OnLowlevelStateData(const LowlevelStateData& data) {}
+
   virtual ~IDogDataCallback() = default;
 };
 

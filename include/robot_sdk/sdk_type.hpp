@@ -306,6 +306,7 @@ enum class MachineStatus {
   ESTOP = 15,
   FALL = 16,
   LOCAL_REMOTE = 17,
+  LOW_LEVEL = 18,
 };
 
 enum class CtrlSource {
@@ -632,6 +633,47 @@ struct PosControlCmd {
   float roll = 0.0f;   // roll angle in radians
   float pitch = 0.0f;  // pitch angle in radians
   float yaw = 0.0f;    // yaw angle in radians
+};
+
+/// @brief 关节控制目标(lowlevel 关节通道)
+struct JointControlTarget {
+  std::string joint_name;  // 关节名 ASCII 编码,最长 30 字节,超长视为非法
+  float position;          // 目标位置 rad
+  float velocity;          // 目标速度 rad/s
+  float effort;            // 前馈力矩 N·m
+  float kp;                // 位置刚度
+  float kd;                // 速度阻尼
+};
+
+/// @brief V2 lowlevel 关节状态
+struct LowlevelJointState {
+  std::string joint_name;  // 关节名
+  float position;          // 位置
+  float velocity;          // 速度
+  float effort;            // 力矩
+  float temp;              // 电机温度
+  float voltage;           // 电机电压
+  int32_t enable;          // 1=使能 / 0=失能
+  int32_t error;           // 错误码
+};
+
+/// @brief V2 lowlevel IMU 状态
+struct LowlevelImuState {
+  std::string imu_name;
+  ImuData data;
+};
+
+/// @brief V2 单端口复合状态帧
+struct LowlevelStateData {
+  uint16_t sequence = 0;
+  std::vector<LowlevelJointState> joints;
+  std::vector<LowlevelImuState> imus;
+};
+
+/// @brief Static joint and IMU layout negotiated for a lowlevel session.
+struct LowlevelMetadata {
+  std::vector<std::string> joint_names;
+  std::vector<std::string> imu_names;
 };
 
 }  // namespace robot_sdk

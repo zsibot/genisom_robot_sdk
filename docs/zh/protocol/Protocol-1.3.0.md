@@ -510,6 +510,7 @@
 | `15` | Estop |
 | `16` | Fall |
 | `17` | LocalRemote |
+| `18` | LowLevel |
 
 `current_state` 直接按 `/robot_manager/robot_manager_status.current_state` 的原始状态名一一映射。`Remote` 与 `LocalRemote` 不合并，分别为 `2` 和 `17`。
 

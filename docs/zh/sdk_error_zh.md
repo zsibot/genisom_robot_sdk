@@ -24,6 +24,8 @@ enum class Errc {
   ControlledDenial = 10002,
   ConnectFailed = 10003,
   UnsupportedDeviceOperation = 10004,
+  SessionLost = 10005,
+  TransportLost = 10006,
   UnknownError = 19999
 };
 ```
@@ -36,6 +38,8 @@ enum class Errc {
 | `Errc::ControlledDenial` | 10002 | `Robot Controlled denial of service` | 机器人已被其他终端控制 |
 | `Errc::ConnectFailed` | 10003 | `Robot Connect failed` | SDK 连接机器人失败 |
 | `Errc::UnsupportedDeviceOperation` | 10004 | `Operation is not supported by the current device type` | 当前 `DeviceType` 不支持所调用的接口 |
+| `Errc::SessionLost` | 10005 | `Robot session lost` | 逻辑 session 无法恢复或自动恢复被禁用 |
+| `Errc::TransportLost` | 10006 | `Robot transport lost` | 网络/transport 失效且自动重连不可用 |
 | `Errc::UnknownError` | 19999 | `Robot Unknown error` | 无法归类的 SDK 内部错误 |
 
 建议通过枚举比较错误，不要在业务代码中直接比较整数值。

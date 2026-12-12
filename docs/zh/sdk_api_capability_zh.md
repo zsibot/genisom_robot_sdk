@@ -155,6 +155,28 @@
 
 ---
 
+## Lowlevel 低层控制接口
+
+lowlevel 接口由 Handler 提供：犬型经 `GetDogHandler()`、人形经 `GetHumanoidHandler()`
+获取，`DogHandler` 与 `HumanoidHandler` 上的会话管理与关节控制接口签名相同。
+
+| API | 简单说明 | M1 | M1F | M1P | M1FP | M1U | M1FU | M1A | M1FA | L2 | L2U | L2F | L2FU | 人形 |
+|:--|:--|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| `EnterLowlevel()` | 携带 request_id 切入 lowlevel 会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `QueryLowlevelState()` | 查询会话状态（自动复用切入时的 request_id/session_id） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `ExitLowlevel()` | 切出会话（自动携带缓存凭据） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `JointControl()` | 发送关节控制目标（建议 1kHz 持续发送） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `OnLowlevelStateData()` | lowlevel 关节与 IMU 复合状态回调（UDP 8084） | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+lowlevel 数据经独立 UDP 通道收发：切入 granted 后 SDK 自动绑定本地 8084 端口并
+启动接收线程，切出或断开后自动停止；关节控制命令发往设备 8083 端口。`JointControl()`
+有门禁：切入回包 status=granted 之前调用返回 `operation_not_permitted`。
+`OnLowlevelStateData()` 不是主动调用的命令接口，而是注册到
+Handler `SetDataCallback()` 的数据回调对象（`IDogDataCallback` / `IHumanoidDataCallback`）
+上的方法。
+
+---
+
 ## 维护规则
 
 1. 新增 `SDKClient` 公开 API 时，必须在本表增加对应行。

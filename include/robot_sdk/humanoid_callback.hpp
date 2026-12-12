@@ -15,6 +15,11 @@ class ROBOT_EXPORT_API IHumanoidDataCallback {
   /// @param data IMU data.
   virtual void OnImuData(const ImuData& data) {}
 
+  /// @brief V2 compound lowlevel state callback (UDP port 8084).
+  /// Called on the receive thread after entering the lowlevel session.
+  /// @param data Joint and IMU states from the same UDP datagram.
+  virtual void OnLowlevelStateData(const LowlevelStateData& data) {}
+
   virtual ~IHumanoidDataCallback() = default;
 };
 

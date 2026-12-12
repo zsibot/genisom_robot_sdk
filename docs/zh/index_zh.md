@@ -24,6 +24,7 @@
 | 充电桩配对 | [充电桩配对指南](sdk_dock_pairing_zh.md) | `example/dock_pairing.cpp` |
 | LED 灯效 | [LED 控制指南](sdk_led_control_zh.md) | `example/led.cpp` |
 | 适配不同机型 | [API 机型能力表](sdk_api_capability_zh.md) | [错误码](sdk_error_zh.md) |
+| Lowlevel 关节直控（犬型/人形） | [SDKClient API — Lowlevel 控制](sdk_client_api_zh.md#lowlevel-控制) | [网络架构 — Lowlevel 数据通道](sdk_network_zh.md#lowlevel-数据通道端口-80838084) · `example/dog_lowlevel_control.cpp` · `example/humanoid_lowlevel_control.cpp` |
 
 ## 参考文档
 
@@ -33,6 +34,7 @@
 | [数据类型](sdk_type_zh.md) | 枚举、结构体、字段含义和单位 |
 | [回调参考](sdk_callback_zh.md) | `IDataCallback` 与 `IControlCallback` 的触发语义 |
 | [连接配置](sdk_connection_zh.md) | `ConnectionConfig`、状态和重连策略 |
+| [中狗 M1 Ultra 双目 NV12 相机输出](sdk_m1_ultra_camera_output_zh.md) | 前后双目 Topic、消息类型、NV12 布局和订阅示例 |
 | [SDK 错误码](sdk_error_zh.md) | SDK 本地错误的判断和标准错误条件映射 |
 | [API 机型能力表](sdk_api_capability_zh.md) | 每个公开接口在 M1/L2 子型号上的可用性 |
 | [网络架构](sdk_network_zh.md) | M1 网络组成、接入方式与端口 |
@@ -69,6 +71,8 @@
 | `example/recharge.cpp` | 回充与离桩 |
 | `example/led.cpp` | 状态 LED |
 | `example/dock_pairing.cpp` | 充电桩配对 |
+| `example/dog_lowlevel_control.cpp` | 犬型 lowlevel 关节控制（四轮足正弦摆动） |
+| `example/humanoid_lowlevel_control.cpp` | 人形 lowlevel 关节控制（双腕正弦摆动） |
 
 ## 提交问题前
 

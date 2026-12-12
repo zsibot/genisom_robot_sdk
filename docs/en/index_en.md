@@ -24,6 +24,7 @@ This page indexes the Robot SDK user documentation. If this is your first integr
 | Charging dock pairing | [Dock Pairing Guide](sdk_dock_pairing_en.md) | `example/dock_pairing.cpp` |
 | LED effects | [LED Control Guide](sdk_led_control_en.md) | `example/led.cpp` |
 | Multiple robot models | [API Capability Matrix](sdk_api_capability_en.md) | [Error Codes](sdk_error_en.md) |
+| Lowlevel direct joint control (dog/humanoid) | [SDKClient API — Lowlevel Control](sdk_client_api_en.md#lowlevel-control) | [Network Architecture — Lowlevel Data Channels](sdk_network_en.md#lowlevel-data-channels-ports-80838084) · `example/dog_lowlevel_control.cpp` · `example/humanoid_lowlevel_control.cpp` |
 
 ## Reference Documents
 
@@ -33,6 +34,7 @@ This page indexes the Robot SDK user documentation. If this is your first integr
 | [Data Types](sdk_type_en.md) | Enums, structs, field meanings, and units |
 | [Callback Reference](sdk_callback_en.md) | Trigger semantics for `IDataCallback` and `IControlCallback` |
 | [Connection Guide](sdk_connection_en.md) | `ConnectionConfig`, states, and reconnect policy |
+| [M1 Ultra Stereo NV12 Camera Outputs](sdk_m1_ultra_camera_output_en.md) | Front/rear topics, message type, NV12 layout, and subscription examples |
 | [SDK Error Codes](sdk_error_en.md) | Local SDK errors and standard error-condition mappings |
 | [API Capability Matrix](sdk_api_capability_en.md) | Availability of each public method on M1/L2 variants |
 | [Network Architecture](sdk_network_en.md) | M1 network components, access methods, and ports |
@@ -69,6 +71,8 @@ The raw protocol reference is currently provided in Chinese at `docs/zh/protocol
 | `example/recharge.cpp` | Recharge and undock |
 | `example/led.cpp` | Status LEDs |
 | `example/dock_pairing.cpp` | Charging dock pairing |
+| `example/dog_lowlevel_control.cpp` | Dog lowlevel joint control (sine swing on the four wheel-feet) |
+| `example/humanoid_lowlevel_control.cpp` | Humanoid lowlevel joint control (sine swing on both wrists) |
 
 ## Before Reporting an Issue
 
