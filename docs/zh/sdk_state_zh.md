@@ -2,7 +2,7 @@
 
 ## 运动状态（MotionStatus）是什么
 
-可以把机器人的"姿态"理解为它身体的**工作模式**：站立、卧倒、匍匐、位控……
+可以把机器人的"姿态"理解为它身体当前的状态：站立、卧倒、匍匐、位控……
 同一时刻机器人只处于一种姿态，姿态决定了它**能响应哪些运动命令**。
 
 - **切换姿态**：调用姿态控制接口，如 `StandUp()`、`LieDown()`、`PosControl()`
@@ -21,7 +21,7 @@
 |:--|:--|:--|:--|:--|
 | 站立 | `StandUp()` | `STAND_UP` → `WALK` | `Move()` | 完成后进入可行走状态 |
 | 行走姿态 | `Walk()` | `WALK` | `Move()` | 底层协议命令为 `action/walk` |
-| 平衡站立 | `BalanceStandUp()` | `BALANCE_STAND` | — | `ControlHead()` 头部 / `Turn()` 翻滚 / `HighLowStance()` 站姿（原地模式） |
+| 平衡站立 | `BalanceStandUp()` | `BALANCE_STAND` | — | `ControlHead()` 头部 / `Turn()` 翻滚 / `HighLowStance()` 站姿 |
 | 卧倒 | `LieDown()` | `LIE_DOWN` | — | — |
 | 登阶 | `Stair()` | `STAIR` | `Move()` | — |
 | 匍匐 | `Crawl()` | `CRAWL` | — | — |
@@ -30,7 +30,7 @@
 | 步态 | `Gait()` | `GAIT` | `Move()` | — |
 | 瘦身（过窄道） | `Slim()` | `SLIM` | `Move()` | — |
 | 位控 | `PosControl()` | `POS_CONTROL` | `PosMove()` | 不支持从位控切入到锁定姿态 |
-| 同膝 | `SkWalk()` | `SK_WALK` | `Move()` | **只能切回 `StandUp`** |
+| 同膝 | `SkWalk()` | `SK_WALK` | `Move()` | **只能切回 `Walk`** |
 | 沙地 | `Sand()` | `SAND` | `Move()` | — |
 | 锁定 | `Locked()` | `LOCKED` | — | 切到任意其他姿态即自动解锁 |
 
@@ -38,7 +38,7 @@
 
 ## 姿态切换规则
 
-1. **任意姿态可直接互切**，无需先切回站立——唯一例外是 `SkWalk`，它只能切回 `StandUp`。
+1. **任意姿态可直接互切**，无需先切回行走姿态——唯一例外是 `SkWalk`，它只能切回 `Walk`。
 2. **锁定（Locked）后切换到任意其他姿态即自动解锁**，无需单独的解锁命令。
 3. **站立完成上报 `WALK`**：`STAND_UP` 只出现在站立过程中。
 

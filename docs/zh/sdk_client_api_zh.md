@@ -2,10 +2,20 @@
 
 ## 概述
 
-`SDKClient` 是机器人 SDK 的核心类，负责连接管理与全部命令下发，
-覆盖运动姿态控制、速度控制、灯光、数据上报配置、充电桩配对、控制权管理、相机、回充/离桩任务、外设电源与 LED 灯效等功能。
+`SDKClient` 是机器人 SDK 的核心类，**只负责连接管理**（连接、断开与自动重连）；
+具体命令按机型拆分到两个处理器（Handler）上，通过 `sdk_client.GetDogHandler()` / `sdk_client.GetHumanoidHandler()` 获取：
 
-- 命名空间：`robot_sdk`，头文件：`robot_sdk/sdk_client.hpp`
+
+数据/控制回调通过 `handler->SetDataCallback()` / `handler->SetControlCallback()` 设置（见[回调设置](#回调设置)）。
+
+```cpp
+SDKClient sdk_client;                            // 连接管理
+auto dog = sdk_client.GetDogHandler();           // 犬型命令
+auto humanoid = sdk_client.GetHumanoidHandler(); // 人形命令
+dog->SetDataCallback(my_data_callback);          // 回调注册在 Handler 上
+```
+
+- 命名空间：`robot_sdk`，头文件：`robot_sdk/sdk_client.hpp`（Handler 见 `robot_sdk/dog_handler.hpp`、`robot_sdk/humanoid_handler.hpp`）
 - 各接口的机型支持情况见 [API 机型能力表](sdk_api_capability_zh.md)
 - 回调接口（机器人主动上报与命令应答）见 [Callback 回调接口文档](sdk_callback_zh.md)
 
@@ -13,7 +23,7 @@
 
 ### 1. 同步与异步两种调用模式
 
-除 `Connect`/`Disconnect` 外，所有命令接口都有两个公共参数：
+除 `SDKClient` 的 `Connect`/`Disconnect` 外，各 Handler 上的所有命令接口都有两个公共参数：
 
 | 参数名 | 类型 | 默认值 | 说明 |
 |:--|:--|:--|:--|
@@ -65,22 +75,24 @@ SDK 扩展错误码：
 
 ## 接口总览
 
-| 分组 | 接口 |
-|:--|:--|
-| [连接管理](#连接管理) | `Connect`、`Disconnect`、`IsConnected`、`GetConnectionState` |
-| [回调设置](#回调设置) | `SetControlCallback`、`SetDataCallback` |
-| [安全控制](#安全控制) | `SoftEmergencyStop` |
-| [姿态控制](#姿态控制) | `StandUp`、`BalanceStandUp`、`LieDown`、`Stair`、`Crawl`、`CrawlWalk`、`Climb`、`Slim`、`Gait`、`Walk`、`PosControl`、`SkWalk`、`Sand`、`ReverseHeadTail`、`Locked` |
-| [运动控制](#运动控制) | `Move`、`PosMove`、`Turn`、`ControlHead`、`HighLowStance`、`SetSpeed` |
-| [灯光与感知开关](#灯光与感知开关) | `FrontLight`、`BackLight`、`AutoModeLight`、`ObstacleAvoidance` |
-| [数据上报配置](#数据上报配置) | `SetImuConfig`、`SetLuxConfig`、`SetMcConfig`、`SetSpeedReportConfig`、`SetJointStateConfig` |
-| [充电桩配对](#充电桩配对) | `SetDockScanConfig`、`ConnectDock`、`DisconnectDock`、`GetDockInfo` |
-| [控制权管理](#控制权管理) | `TakeControl`、`ReleaseControl` |
-| [相机](#相机) | `UpdateCameraBitrate` |
-| [任务与状态切换](#任务与状态切换) | `StartRechargeTask`、`StopRechargeTask`、`StartUnDockTask`、`StopUnDockTask`、`SwitchRemoteState`、`SwitchIdleState` |
-| [外设电源](#外设电源) | `SetPeriphPower`、`GetPeriphPower` |
-| [LED 灯效](#led-灯效) | `SetLedAutoMode`、`GetLedAutoMode`、`SetLedCommand` |
-| [版本与设备信息](#版本与设备信息) | `Version`、`ProtocolVersion`、`SystemVersion`、`GetDeviceInfo` |
+`SDKClient` 仅保留连接管理与版本查询；其余命令均在 `DogHandler` 上（人形对应命令在 `HumanoidHandler` 上）。
+
+| 分组 | 接口 | 所属 |
+|:--|:--|:--|
+| [连接管理](#连接管理) | `Connect`、`Disconnect`、`IsConnected`、`GetConnectionState` | `SDKClient` |
+| [回调设置](#回调设置) | `SetControlCallback`、`SetDataCallback` | 各 Handler |
+| [安全控制](#安全控制) | `SoftEmergencyStop` | `DogHandler` |
+| [姿态控制](#姿态控制) | `StandUp`、`BalanceStandUp`、`LieDown`、`Stair`、`Crawl`、`CrawlWalk`、`Climb`、`Slim`、`Gait`、`Walk`、`PosControl`、`SkWalk`、`Sand`、`ReverseHeadTail`、`Locked` | `DogHandler` |
+| [运动控制](#运动控制) | `Move`、`PosMove`、`Turn`、`ControlHead`、`HighLowStance`、`SetSpeed` | `DogHandler` |
+| [灯光与感知开关](#灯光与感知开关) | `FrontLight`、`BackLight`、`AutoModeLight`、`ObstacleAvoidance` | `DogHandler` |
+| [数据上报配置](#数据上报配置) | `SetImuConfig`、`SetLuxConfig`、`SetMcConfig`、`SetSpeedReportConfig`、`SetJointStateConfig` | `DogHandler` |
+| [充电桩配对](#充电桩配对) | `SetDockScanConfig`、`ConnectDock`、`DisconnectDock`、`GetDockInfo` | `DogHandler` |
+| [控制权管理](#控制权管理) | `TakeControl`、`ReleaseControl` | `DogHandler` |
+| [相机](#相机) | `UpdateCameraBitrate` | `DogHandler` |
+| [任务与状态切换](#任务与状态切换) | `StartRechargeTask`、`StopRechargeTask`、`StartUnDockTask`、`StopUnDockTask`、`SwitchRemoteState`、`SwitchIdleState` | `DogHandler` |
+| [外设电源](#外设电源) | `SetPeriphPower`、`GetPeriphPower` | `DogHandler` |
+| [LED 灯效](#led-灯效) | `SetLedAutoMode`、`GetLedAutoMode`、`SetLedCommand` | `DogHandler` |
+| [版本与设备信息](#版本与设备信息) | `Version`、`ProtocolVersion`、`SystemVersion`、`GetDeviceInfo` | `SDKClient` |
 
 ## 类型定义
 
@@ -118,6 +130,10 @@ SDKClient(ErrorHandler error_callback = [](const std::error_code&) {},
 ```
 
 自动停止 I/O 线程并断开连接、释放资源。无需手动调用 `Disconnect()`，但建议显式断开以获得确定性的退出行为。
+
+**fork 进程使用约束：** 构造 `SDKClient` 时会启动后台线程；`fork()` 后子进程不继承这些线程。
+子进程中不得使用或析构从父进程继承的 `SDKClient` 对象（未定义行为：崩溃或挂死）。
+子进程如需使用 SDK，应在 fork 之后自行构造新的 `SDKClient` 实例。
 
 ---
 
@@ -188,10 +204,15 @@ ConnectionState GetConnectionState() const
 
 ## 回调设置
 
+回调注册在各 Handler 上，接口名相同、回调类型随机型不同：
+`DogHandler` 使用 `IDogDataCallback` / `IDogControlCallback`，
+`HumanoidHandler` 使用 `IHumanoidDataCallback` / `IHumanoidControlCallback`。
+
 ### SetControlCallback — 设置控制应答回调
 
 ```cpp
-void SetControlCallback(std::shared_ptr<IControlCallback> control_callback)
+void DogHandler::SetControlCallback(std::shared_ptr<IDogControlCallback> control_callback)
+void HumanoidHandler::SetControlCallback(std::shared_ptr<IHumanoidControlCallback> control_callback)
 ```
 
 注册控制命令的应答回调（机器人"已收到命令"的确认及业务结果），接口清单见 [回调文档](sdk_callback_zh.md)。
@@ -199,7 +220,8 @@ void SetControlCallback(std::shared_ptr<IControlCallback> control_callback)
 ### SetDataCallback — 设置数据上报回调
 
 ```cpp
-void SetDataCallback(std::shared_ptr<IDataCallback> data_callback)
+void DogHandler::SetDataCallback(std::shared_ptr<IDogDataCallback> data_callback)
+void HumanoidHandler::SetDataCallback(std::shared_ptr<IHumanoidDataCallback> data_callback)
 ```
 
 注册机器人主动上报数据的回调（传感器、状态、故障、控制权事件等），接口清单见 [回调文档](sdk_callback_zh.md)。
@@ -234,7 +256,7 @@ std::error_code SoftEmergencyStop(bool on, int timeout_ms = 0,
 
 ## 姿态控制
 
-以下接口均为姿态切换命令，参数只有公共的 `timeout_ms` / `handler`（见[同步与异步](#1-同步与异步两种调用模式)），
+以下均为 `DogHandler` 的姿态切换命令，参数只有公共的 `timeout_ms` / `handler`（见[同步与异步](#1-同步与异步两种调用模式)），
 应答回调与命令一一对应（见 [回调文档](sdk_callback_zh.md)）。
 
 ```cpp
@@ -265,7 +287,8 @@ std::error_code Locked(int timeout_ms = 0, WriteHandler handler = ...);         
   在不支持的机型上调用时 SDK 不会发送命令，直接返回 `robot_sdk::Errc::UnsupportedDeviceOperation`。完整对照见 [API 机型能力表](sdk_api_capability_zh.md)。
 
 ```cpp
-auto ec = client.SkWalk();
+auto dog = sdk_client.GetDogHandler();
+auto ec = dog->SkWalk();
 if (ec == robot_sdk::Errc::UnsupportedDeviceOperation) {
     // 当前机型不支持同膝行走
 }
@@ -283,7 +306,7 @@ std::error_code Move(float left_right, float forward_back, float yaw,
                      WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-通用模式下控制机器人移动。三个参数均为归一化比例值，实际速度由当前速度等级（`SetSpeed`）决定，
+控制机器人移动。三个参数均为归一化比例值，实际速度由当前速度等级（`SetSpeed`）决定，
 映射关系见 [SpeedLevel 限速表](sdk_type_zh.md#speedlevel--速度等级)。最新一条 Move 指令在机器人侧维持 1 秒，
 持续运动需要周期发送（建议 10–20 Hz）。
 
@@ -310,9 +333,11 @@ std::error_code MoveVelocity(float x, float y, float yaw,
 
 以物理单位发送机体坐标系速度，适合上层控制器直接输出速度的场景。
 它不同于 `Move()` 的归一化摇杆输入：`MoveVelocity()` 不接受 `[-1, 1]` 比例。
-**物理单位不表示绕过限速：** 会按当前 `SetSpeed()` 速度等级，对 `x/y/yaw`
-执行与 [SpeedLevel 限速表](sdk_type_zh.md#speedlevel--速度等级)一致的饱和裁剪；超出该等级允许范围的请求不会原样下发。
-同时保留移动超时保护。持续运动需要周期发送（建议 10–20 Hz）。
+**速度裁剪不在 SDK 侧执行：** SDK 对传入的 `x/y/yaw` 不做任何映射或饱和处理，
+数值原样透传至本体；限速映射由本体侧模块按当前 `SetSpeed()` 速度等级
+（参见 [SpeedLevel 限速表](sdk_type_zh.md#speedlevel--速度等级)）统一执行。
+若调用过 `SetSpeed()`，传入过大的速度值会在本体侧被映射裁剪，
+不会按原值控制。同时保留移动超时保护。持续运动需要周期发送（建议 10–20 Hz）。
 
 **参数：**
 
@@ -334,7 +359,7 @@ std::error_code PosMove(PosControlCmd cmd, int timeout_ms = 0,
                         WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-位控模式下设定机器人身体的目标位姿，需先通过 `PosControl()` 切入位控姿态。
+位控姿态下设定机器人身体的目标位姿，需先通过 `PosControl()` 切入位控姿态。
 
 **参数：**
 
@@ -407,7 +432,7 @@ std::error_code SetSpeed(int speed_level, int timeout_ms = 0,
                          WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-设置速度等级，影响通用模式下 `Move()` 的实际速度上限，默认为低速。
+设置速度等级，影响 `Move()` 的实际速度上限，默认为低速。
 各等级下归一化参数到实际速度的映射见 [SpeedLevel 限速表](sdk_type_zh.md#speedlevel--速度等级)。
 
 **参数：**
@@ -458,7 +483,7 @@ std::error_code SetJointStateConfig(bool on, int timeout_ms = 0, WriteHandler ha
 
 | 接口 | 参数 | 数据回调 | 上报频率 |
 |:--|:--|:--|:--|
-| `SetImuConfig` | `freq`：[0, 100]，0 表示关闭 | `OnImuData` | 按配置 |
+| `SetImuConfig` | `freq`：0 表示关闭，1 表示开启 | `OnImuData` | 固定 200 Hz |
 | `SetLuxConfig` | `on`：开关 | `OnLuxData` | 固定 1 Hz |
 | `SetMcConfig` | `on`：开关 | `OnMcData` | 固定 50 Hz |
 | `SetSpeedReportConfig` | `on` + `frequency`：[1, 50] Hz | `OnSpeedData` | 按配置 |
@@ -662,7 +687,7 @@ std::error_code SetLedCommand(const LedCommand& cmd, int timeout_ms = 0, WriteHa
 
 ```cpp
 LedCommand cmd{LedId::ALL, LedEffect::BLINK, {255, 128, 0, 255}, 300};
-client.SetLedCommand(cmd);
+sdk_client.GetDogHandler()->SetLedCommand(cmd);
 ```
 
 ---
@@ -729,6 +754,7 @@ if (!ec) {
 ```cpp
 #include <iostream>
 #include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 using namespace robot_sdk;
 
 int main() {
@@ -742,15 +768,15 @@ int main() {
         return -1;
     }
 
-    client.StandUp(2000);        // 同步等待发送完成
-    client.Move(0.0f, 0.5f, 0.0f);  // 异步发送：半速前进
+    auto dog = client.GetDogHandler();  // 犬型命令处理器
+    dog->StandUp(2000);                 // 同步等待发送完成
+    dog->Move(0.0f, 0.5f, 0.0f);        // 异步发送：半速前进
     client.Disconnect(true);
     return 0;
 }
 ```
 
 更多示例见工程 `example/` 目录：`control.cpp`（运动控制）、`take_control.cpp`（控制权）、
-`led.cpp`（灯效）、`recharge.cpp`（回充任务）等。
 
 ## 相关文档
 

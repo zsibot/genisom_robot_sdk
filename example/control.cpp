@@ -26,7 +26,7 @@
 #include <mutex>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -91,7 +91,6 @@ const std::unordered_map<MachineStatus, const char*> g_machine_status_map = {
     {MachineStatus::ESTOP, "Estop"},
     {MachineStatus::FALL, "Fall"},
     {MachineStatus::LOCAL_REMOTE, "LocalRemote"},
-    {MachineStatus::LOW_LEVEL, "LowLevel"},
     {MachineStatus::UNKNOWN, "Unknown"}};
 
 // Signal handler function
@@ -110,7 +109,7 @@ void SignalHandler(int signal) {
  * - Time-consuming operations (database writes, file I/O, network transmission,
  * etc.) must be handled in separate threads
  */
-class DataCallback : public IDataCallback {
+class DataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {
     std::lock_guard<std::mutex> lock(g_state_mtx);
@@ -167,7 +166,7 @@ class DataCallback : public IDataCallback {
  * After the SDK sends control commands, the robot confirms receipt through this
  * callback
  */
-class ControlCallback : public IControlCallback {
+class ControlCallback : public IDogControlCallback {
  public:
   void OnSoftEmergencyStop(bool on) override {
     std::cout << "[CTRL] ✓ Emergency Stop: " << (on ? "ON" : "OFF")
@@ -393,7 +392,7 @@ void PrintRobotState(const RobotState& data) {
 }
 
 // Command handler function type
-using CommandHandler = std::function<void(SDKClient&)>;
+using CommandHandler = std::function<void(DogHandler&)>;
 
 /**
  * @brief Print control help information
@@ -435,106 +434,106 @@ void PrintHelp() {
 
 /**
  * @brief Create keyboard command handler mapping table
- * @param sdk_client SDK client reference
+ * @param dog Dog handler reference
  * @return Command mapping table
  */
-std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
+std::map<char, CommandHandler> CreateCommandTable(DogHandler& dog) {
   return {
       // ============ Posture Control ============
-      {'1', [](SDKClient& client) { client.BalanceStandUp(); }},
-      {'2', [](SDKClient& client) { client.CrawlWalk(); }},
-      {'3', [](SDKClient& client) { client.Stair(); }},
+      {'1', [](DogHandler& client) { client.BalanceStandUp(); }},
+      {'2', [](DogHandler& client) { client.CrawlWalk(); }},
+      {'3', [](DogHandler& client) { client.Stair(); }},
 
       // ============ Speed Control ============
-      {'4', [](SDKClient& client) { client.SetSpeed(1); }},  // Low
-      {'5', [](SDKClient& client) { client.SetSpeed(2); }},  // Medium
-      {'6', [](SDKClient& client) { client.SetSpeed(3); }},  // High
+      {'4', [](DogHandler& client) { client.SetSpeed(1); }},  // Low
+      {'5', [](DogHandler& client) { client.SetSpeed(2); }},  // Medium
+      {'6', [](DogHandler& client) { client.SetSpeed(3); }},  // High
 
       // ============ BalanceStandUp Operations ============
-      {'7', [](SDKClient& client) { client.Turn(1); }},  // Left roll
-      {'8', [](SDKClient& client) { client.Turn(2); }},  // Right roll
+      {'7', [](DogHandler& client) { client.Turn(1); }},  // Left roll
+      {'8', [](DogHandler& client) { client.Turn(2); }},  // Right roll
       {'9',
-       [](SDKClient& client) { client.ControlHead(0.5, 0.0); }},  // Left peek
+       [](DogHandler& client) { client.ControlHead(0.5, 0.0); }},  // Left peek
       {'0',
-       [](SDKClient& client) { client.ControlHead(0.0, 0.5); }},  // Look up
-      {'<', [](SDKClient& client) { client.HighLowStance(2); }},  // Low stance
-      {'>', [](SDKClient& client) { client.HighLowStance(1); }},  // High stance
+       [](DogHandler& client) { client.ControlHead(0.0, 0.5); }},  // Look up
+      {'<', [](DogHandler& client) { client.HighLowStance(2); }},  // Low stance
+      {'>', [](DogHandler& client) { client.HighLowStance(1); }},  // High stance
       {'?',
-       [](SDKClient& client) { client.HighLowStance(0); }},  // Restore stance
+       [](DogHandler& client) { client.HighLowStance(0); }},  // Restore stance
 
       // ============ Directional Movement ============
-      {'w', [](SDKClient& client) { client.Move(0.0, 0.3, 0.0); }},  // Forward
-      {'a', [](SDKClient& client) { client.Move(0.3, 0.0, 0.0); }},  // Left
+      {'w', [](DogHandler& client) { client.Move(0.0, 0.3, 0.0); }},  // Forward
+      {'a', [](DogHandler& client) { client.Move(0.3, 0.0, 0.0); }},  // Left
       {'s',
-       [](SDKClient& client) { client.Move(0.0, -0.3, 0.0); }},  // Backward
-      {'d', [](SDKClient& client) { client.Move(-0.3, 0.0, 0.0); }},  // Right
+       [](DogHandler& client) { client.Move(0.0, -0.3, 0.0); }},  // Backward
+      {'d', [](DogHandler& client) { client.Move(-0.3, 0.0, 0.0); }},  // Right
 
       // ============ Direct Velocity Control (physical units) ============
-      {'W', [](SDKClient& client) { client.MoveVelocity(0.5, 0.0, 0.0); }},
-      {'A', [](SDKClient& client) { client.MoveVelocity(0.0, 0.25, 0.0); }},
-      {'S', [](SDKClient& client) { client.MoveVelocity(-0.5, 0.0, 0.0); }},
-      {'D', [](SDKClient& client) { client.MoveVelocity(0.0, -0.25, 0.0); }},
-      {'[', [](SDKClient& client) { client.MoveVelocity(0.0, 0.0, 0.5); }},
-      {']', [](SDKClient& client) { client.MoveVelocity(0.0, 0.0, -0.5); }},
+      {'W', [](DogHandler& client) { client.MoveVelocity(0.5, 0.0, 0.0); }},
+      {'A', [](DogHandler& client) { client.MoveVelocity(0.0, 0.25, 0.0); }},
+      {'S', [](DogHandler& client) { client.MoveVelocity(-0.5, 0.0, 0.0); }},
+      {'D', [](DogHandler& client) { client.MoveVelocity(0.0, -0.25, 0.0); }},
+      {'[', [](DogHandler& client) { client.MoveVelocity(0.0, 0.0, 0.5); }},
+      {']', [](DogHandler& client) { client.MoveVelocity(0.0, 0.0, -0.5); }},
 
       // ============ Turn Control ============
       {'l',
-       [](SDKClient& client) { client.Move(0.0, 0.0, 0.1); }},  // Left turn
+       [](DogHandler& client) { client.Move(0.0, 0.0, 0.1); }},  // Left turn
       {'r',
-       [](SDKClient& client) { client.Move(0.0, 0.0, -0.1); }},  // Right turn
+       [](DogHandler& client) { client.Move(0.0, 0.0, -0.1); }},  // Right turn
 
       // ============ Posture Control ============
-      {'z', [](SDKClient& client) { client.StandUp(); }},  // Stand
-      {'Z', [](SDKClient& client) { client.Walk(); }},     // Walk
-      {'x', [](SDKClient& client) { client.Crawl(); }},    // Crawl
-      {'c', [](SDKClient& client) { client.LieDown(); }},  // Lie down
+      {'z', [](DogHandler& client) { client.StandUp(); }},  // Stand
+      {'Z', [](DogHandler& client) { client.Walk(); }},     // Walk
+      {'x', [](DogHandler& client) { client.Crawl(); }},    // Crawl
+      {'c', [](DogHandler& client) { client.LieDown(); }},  // Lie down
       {'v',
-       [](SDKClient& client) { client.ReverseHeadTail(); }},  // Toggle head
-      {'g', [](SDKClient& client) { client.Gait(); }},        // Gait
-      {'j', [](SDKClient& client) { client.Climb(); }},       // Climb
-      {'k', [](SDKClient& client) { client.Slim(); }},        // Slim
-      {'u', [](SDKClient& client) { client.PosControl(); }},  // PosControl
-      {'/', [](SDKClient& client) { client.SkWalk(); }},      // SkWalk
-      {';', [](SDKClient& client) { client.Sand(); }},        // Sand
+       [](DogHandler& client) { client.ReverseHeadTail(); }},  // Toggle head
+      {'g', [](DogHandler& client) { client.Gait(); }},        // Gait
+      {'j', [](DogHandler& client) { client.Climb(); }},       // Climb
+      {'k', [](DogHandler& client) { client.Slim(); }},        // Slim
+      {'u', [](DogHandler& client) { client.PosControl(); }},  // PosControl
+      {'/', [](DogHandler& client) { client.SkWalk(); }},      // SkWalk
+      {';', [](DogHandler& client) { client.Sand(); }},        // Sand
 
       {'+',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          PosControlCmd cmd{0.0, 0.0, 0.2, 0.0, 0.0, 0.0};
          client.PosMove(cmd);
        }},
       {'-',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          PosControlCmd cmd{0.0, 0.0, -0.2, 0.0, 0.0, 0.0};
          client.PosMove(cmd);
        }},
       {',',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          PowerCtrlCfg cfg{PeripheralPower::M1_12V, !g_robot_m1_12v.load()};
          g_robot_m1_12v = !g_robot_m1_12v.load();
          client.SetPeriphPower(cfg);
        }},
       {'.',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          PowerCtrlCfg cfg{PeripheralPower::M1_12V};
          client.GetPeriphPower(cfg);
        }},
 
       // ============ Control Authority Management ============
-      {'t', [](SDKClient& client) { client.TakeControl(); }},  // Take control
+      {'t', [](DogHandler& client) { client.TakeControl(); }},  // Take control
       {'y',
-       [](SDKClient& client) { client.ReleaseControl(); }},  // Release control
+       [](DogHandler& client) { client.ReleaseControl(); }},  // Release control
       {'R',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          client.SwitchRemoteState();
        }},  // Switch to remote state
       {'I',
-       [](SDKClient& client) {
+       [](DogHandler& client) {
          client.SwitchIdleState();
        }},  // Switch to idle state
 
       // ============ Light Control ============
       {'f',
-       [](SDKClient& client) {  // Front fill light
+       [](DogHandler& client) {  // Front fill light
          bool new_state = !g_front_light_on.load();
          g_front_light_on = new_state;
          auto err = client.FrontLight(
@@ -547,7 +546,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
 
        }},
       {'b',
-       [](SDKClient& client) {  // Back fill light
+       [](DogHandler& client) {  // Back fill light
          bool new_state = !g_back_light_on.load();
          g_back_light_on = new_state;
          auto err = client.BackLight(
@@ -559,13 +558,13 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
              });
        }},
       {'n',
-       [](SDKClient& client) {  // Auto mode light
+       [](DogHandler& client) {  // Auto mode light
          bool new_state = !g_auto_mode_light_on.load();
          g_auto_mode_light_on = new_state;
          client.AutoModeLight(new_state);
        }},
       {'N',
-       [](SDKClient& client) {  // LED auto/manual mode
+       [](DogHandler& client) {  // LED auto/manual mode
          bool new_state = !g_led_auto_mode_on.load();
          g_led_auto_mode_on = new_state;
          auto err = client.SetLedAutoMode(
@@ -581,7 +580,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
          }
        }},
       {'=',
-       [](SDKClient& client) {  // Get LED auto/manual mode
+       [](DogHandler& client) {  // Get LED auto/manual mode
          auto err = client.GetLedAutoMode(
              0, [](const std::error_code& ec, std::size_t) {
                if (ec) {
@@ -595,7 +594,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
          }
        }},
       {'{',
-       [](SDKClient& client) {  // LED blink orange
+       [](DogHandler& client) {  // LED blink orange
          LedCommand cmd{LedId::ALL, LedEffect::BLINK, {255, 128, 0, 255}, 1000};
          auto err = client.SetLedCommand(
              cmd, 0, [](const std::error_code& ec, std::size_t) {
@@ -610,7 +609,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
          }
        }},
       {'}',
-       [](SDKClient& client) {  // LED off
+       [](DogHandler& client) {  // LED off
          LedCommand cmd{LedId::ALL, LedEffect::OFF, {0, 0, 0, 255}, 0};
          auto err = client.SetLedCommand(
              cmd, 0, [](const std::error_code& ec, std::size_t) {
@@ -627,7 +626,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
 
       // ============ Safety Test ============
       {'i',
-       [](SDKClient& client) {  // Obstacle avoidance
+       [](DogHandler& client) {  // Obstacle avoidance
          bool new_state = !g_obstacle_avoidance_on.load();
          g_obstacle_avoidance_on = new_state;
          auto err = client.ObstacleAvoidance(
@@ -645,16 +644,16 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
 
       // ============ System Control ============
       {'e',
-       [](SDKClient& client) {  // Emergency stop
+       [](DogHandler& client) {  // Emergency stop
          bool new_state = !g_estop_on.load();
          g_estop_on = new_state;
          client.SoftEmergencyStop(new_state);
        }},
-      {'m', [](SDKClient& client) { client.Locked(); }},  // Lock
+      {'m', [](DogHandler& client) { client.Locked(); }},  // Lock
 
       // ============ Stop and Status ============
       {' ',
-       [](SDKClient& client) {  // Stop all motion
+       [](DogHandler& client) {  // Stop all motion
          client.Move(0.0, 0.0, 0.0);
          client.MoveVelocity(0.0, 0.0, 0.0);
          client.Turn(0);
@@ -662,7 +661,7 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
          std::cout << "[CMD] Stop all motion" << std::endl;
        }},
       {'p',
-       [](SDKClient& client) {  // Stop all motion
+       [](DogHandler& client) {  // Stop all motion
          client.Move(0.0, 0.0, 0.0);
          client.MoveVelocity(0.0, 0.0, 0.0);
          client.Turn(0);
@@ -670,14 +669,14 @@ std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
          std::cout << "[CMD] Stop all motion" << std::endl;
        }},
       {'o',
-       [](SDKClient& client) {  // Print status
+       [](DogHandler& client) {  // Print status
          std::lock_guard<std::mutex> lock(g_state_mtx);
          PrintRobotState(g_robot_state);
        }},
-      {'h', [](SDKClient& client) { PrintHelp(); }},  // Help
+      {'h', [](DogHandler& client) { PrintHelp(); }},  // Help
 
       // ============ Others ============
-      {'\n', [](SDKClient& client) {}},  // Enter (no-op
+      {'\n', [](DogHandler& client) {}},  // Enter (no-op
   };
 }
 
@@ -704,6 +703,7 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client;
+  auto dog = sdk_client.GetDogHandler();
 
   std::cout << "[INFO] SDK Version: " << sdk_client.Version() << std::endl;
   std::cout << "[INFO] Protocol Version: " << sdk_client.ProtocolVersion()
@@ -713,8 +713,8 @@ int main(int argc, char* argv[]) {
   // Set callbacks
   auto data_cb = std::make_shared<DataCallback>();
   auto ctrl_cb = std::make_shared<ControlCallback>();
-  sdk_client.SetDataCallback(data_cb);
-  sdk_client.SetControlCallback(ctrl_cb);
+  dog->SetDataCallback(data_cb);
+  dog->SetControlCallback(ctrl_cb);
 
   // Asynchronous connection to robot
   std::cout << "[INIT] Connecting to robot..." << std::endl;
@@ -759,7 +759,7 @@ int main(int argc, char* argv[]) {
   PrintHelp();
 
   // Create command mapping table
-  auto command_table = CreateCommandTable(sdk_client);
+  auto command_table = CreateCommandTable(*dog);
 
   // Main control loop
   std::cout << "[READY] Waiting for commands...\n" << std::endl;
@@ -776,7 +776,7 @@ int main(int argc, char* argv[]) {
     auto it = command_table.find(c);
     if (it != command_table.end()) {
       try {
-        it->second(sdk_client);
+        it->second(*dog);
       } catch (const std::exception& e) {
         std::cerr << "[ERROR] Command execution failed: " << e.what()
                   << std::endl;

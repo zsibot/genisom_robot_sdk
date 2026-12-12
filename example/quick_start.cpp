@@ -10,11 +10,11 @@
 #include <memory>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 namespace {
 
-class DataCallback final : public robot_sdk::IDataCallback {
+class DataCallback final : public robot_sdk::IDogDataCallback {
  public:
   void OnRobotStateData(const robot_sdk::RobotState&) override {
     if (!received_state_.exchange(true)) {
@@ -48,9 +48,10 @@ int main(int argc, char* argv[]) {
     std::cerr << "[SDK ERROR] " << ec.value() << ": " << ec.message()
               << std::endl;
   });
+  auto dog = client.GetDogHandler();
 
   auto data_callback = std::make_shared<DataCallback>();
-  client.SetDataCallback(data_callback);
+  dog->SetDataCallback(data_callback);
 
   const auto connect_ec = client.Connect(argv[1], argv[2], true);
   if (connect_ec) {

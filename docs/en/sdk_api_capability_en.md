@@ -37,6 +37,7 @@ Capability symbols:
 | L2U | `L2_ULTRA` | Small dog, wheeled panoramic version |
 | L2F | `L2F` | Small dog, point-foot sport version |
 | L2FU | `L2F_ULTRA` | Small dog, point-foot panoramic version |
+| Humanoid | `HUMANOID` | Humanoid robot |
 
 ---
 
@@ -101,7 +102,7 @@ Capability symbols:
 | `PosMove()` | Sends a position target in position-control posture | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `Move()` | Sends normalized joystick translation and rotation input | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `MoveVelocity()` | Sends body-frame velocity in physical units | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `Turn()` | Controls body roll in balance-standing mode | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `Turn()` | Controls body roll in balance stand posture | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `ControlHead()` | Controls lateral head movement and pitch | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `HighLowStance()` | Selects high, low, or restored stance | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
@@ -111,8 +112,8 @@ Capability symbols:
 
 | API | Brief Description | M1 | M1F | M1P | M1FP | M1U | M1FU | M1A | M1FA | L2 | L2U | L2F | L2FU |
 |:--|:--|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| `SetImuConfig()` | Configures IMU reporting and frequency | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| `SetLuxConfig()` | Configures illuminance reporting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `SetImuConfig()` | Configures IMU reporting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| `SetLuxConfig()` | Configures illuminance reporting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | — | — |
 | `SetMcConfig()` | Configures motion-control state reporting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `SetSpeedReportConfig()` | Configures body-speed reporting and frequency | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `SetJointStateConfig()` | Configures joint-state reporting | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |

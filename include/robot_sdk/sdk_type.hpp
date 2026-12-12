@@ -23,6 +23,7 @@ enum class DeviceType : uint8_t {
   L2_ULTRA = 10,
   L2F = 11,
   L2F_ULTRA = 12,
+  HUMANOID = 13,
 };
 
 /// @brief Returns a stable, human-readable name for a device type.
@@ -52,6 +53,8 @@ inline constexpr const char* DeviceTypeName(DeviceType type) noexcept {
       return "L2F";
     case DeviceType::L2F_ULTRA:
       return "L2F-Ultra";
+    case DeviceType::HUMANOID:
+      return "Humanoid";
     case DeviceType::UNKNOWN:
     default:
       return "UNKNOWN";
@@ -67,69 +70,73 @@ struct DeviceInfo {
 };
 
 /// @brief Fault codes reported by the robot diagnostic system.
-enum class FaultCode : int {
+/// Encoding: 0x00CCLIII, where CC is the category, L is the severity
+/// (0=WARN, 1=ERROR, 2=FATAL_ERROR), and III is the category-local index.
+enum class FaultCode : int32_t {
   Unknown = 0,
 
-  SystemClockSanityError = 1001,
-  SystemKeyNodeLifecycleError = 1002,
-  SystemOptNodeLifecycleError = 1003,
-  MotionStateFallError = 1004,
+  // RobotState (0x10).
+  SystemOptNodeLifecycleError = 0x00100000,
+  MotionStateFallError = 0x00100001,
+  SystemKeyNodeLifecycleError = 0x00101000,
+  SystemClockSanityError = 0x00102000,
 
-  IMUConnectError = 1101,
-  IMUDataNotUpdated = 1102,
-  IMUCrcError = 1103,
+  // Sensor (0x11).
+  IMUDataNotUpdated = 0x00111000,
+  IMUCrcError = 0x00111001,
+  IMUConnectError = 0x00112000,
 
-  ActuatorOffline = 1201,
-  ActuatorDisabled = 1202,
-  ActuatorTimeout = 1203,
-  ActuatorEncoderError = 1204,
-  ActuatorOverVoltage = 1205,
-  ActuatorUndervolt = 1206,
-  ActuatorOverCurrent = 1207,
-  ActuatorOverSpeed = 1208,
-  ActuatorOverheat = 1209,
-  ActuatorOverTempWarn = 1210,
-  ActuatorOverTempProtect = 1211,
-  ActuatorDCOverVoltage = 1212,
+  // Actuator (0x12).
+  ActuatorOverTempWarn = 0x00120000,
+  ActuatorOffline = 0x00121000,
+  ActuatorDisabled = 0x00121001,
+  ActuatorTimeout = 0x00121002,
+  ActuatorOverVoltage = 0x00121003,
+  ActuatorUndervolt = 0x00121004,
+  ActuatorOverCurrent = 0x00121005,
+  ActuatorOverSpeed = 0x00121006,
+  ActuatorOverheat = 0x00121007,
+  ActuatorOverTempProtect = 0x00121008,
+  ActuatorDCOverVoltage = 0x00121009,
+  ActuatorEncoderError = 0x00122000,
 
-  PowerControlOffline = 1301,
-  PowerControlPowerLow = 1302,
-  PowerControlPowerEmpty = 1303,
+  // PowerControl (0x13).
+  PowerControlOffline = 0x00131000,
+  PowerControlPowerEmpty = 0x00131001,
 
-  CANBroken = 1401,
+  // CAN (0x14).
+  CANBroken = 0x00141000,
 
-  SystemMcBoardDiskIoUsageWarn = 1501,
-  SystemMcBoardDiskIoUsageError = 1502,
-  SystemMcBoardDiskIoDataUnavailable = 1503,
-  SystemMcBoardMemoryUsageWarn = 1504,
-  SystemMcBoardMemoryUsageError = 1505,
-  SystemMcBoardMemoryDataUnavailable = 1506,
-  SystemMcBoardCpuUsageWarn = 1507,
-  SystemMcBoardCpuUsageError = 1508,
-  SystemMcBoardCpuUsageDataUnavailable = 1509,
-  SystemMcBoardCpuCoreUsageDataUnavailable = 1510,
-  SystemMcBoardCpuTemperatureWarn = 1511,
-  SystemMcBoardCpuTemperatureError = 1512,
-  SystemMcBoardCpuTemperatureDataUnavailable = 1513,
-  SystemMcBoardCpuFrequencyLowWarn = 1514,
-  SystemMcBoardCpuFrequencyLowError = 1515,
-  SystemMcBoardCpuFrequencyDataUnavailable = 1516,
-  SystemAlgBoardDiskIoUsageWarn = 1517,
-  SystemAlgBoardDiskIoUsageError = 1518,
-  SystemAlgBoardDiskIoDataUnavailable = 1519,
-  SystemAlgBoardMemoryUsageWarn = 1520,
-  SystemAlgBoardMemoryUsageError = 1521,
-  SystemAlgBoardMemoryDataUnavailable = 1522,
-  SystemAlgBoardCpuUsageWarn = 1523,
-  SystemAlgBoardCpuUsageError = 1524,
-  SystemAlgBoardCpuUsageDataUnavailable = 1525,
-  SystemAlgBoardCpuCoreUsageDataUnavailable = 1526,
-  SystemAlgBoardCpuTemperatureWarn = 1527,
-  SystemAlgBoardCpuTemperatureError = 1528,
-  SystemAlgBoardCpuTemperatureDataUnavailable = 1529,
-  SystemAlgBoardCpuFrequencyLowWarn = 1530,
-  SystemAlgBoardCpuFrequencyLowError = 1531,
-  SystemAlgBoardCpuFrequencyDataUnavailable = 1532,
+  // System warnings (0x15, L=0).
+  SystemMcBoardMemoryUsageWarn = 0x00150000,
+  SystemMcBoardCpuUsageWarn = 0x00150001,
+  SystemMcBoardCpuUsageDataUnavailable = 0x00150002,
+  SystemMcBoardCpuCoreUsageDataUnavailable = 0x00150003,
+  SystemMcBoardCpuTemperatureWarn = 0x00150004,
+  SystemMcBoardCpuTemperatureDataUnavailable = 0x00150005,
+  SystemMcBoardCpuFrequencyLowWarn = 0x00150006,
+  SystemMcBoardCpuFrequencyDataUnavailable = 0x00150007,
+  SystemAlgBoardMemoryUsageWarn = 0x00150008,
+  SystemAlgBoardMemoryDataUnavailable = 0x00150009,
+  SystemAlgBoardCpuUsageWarn = 0x0015000A,
+  SystemAlgBoardCpuUsageDataUnavailable = 0x0015000B,
+  SystemAlgBoardCpuCoreUsageDataUnavailable = 0x0015000C,
+  SystemAlgBoardCpuTemperatureWarn = 0x0015000D,
+  SystemAlgBoardCpuTemperatureDataUnavailable = 0x0015000E,
+  SystemAlgBoardCpuFrequencyLowWarn = 0x0015000F,
+  SystemAlgBoardCpuFrequencyDataUnavailable = 0x00150010,
+  SystemCalibrationFileMissing = 0x00150011,
+
+  // System errors (0x15, L=1).
+  SystemMcBoardMemoryUsageError = 0x00151000,
+  SystemMcBoardMemoryDataUnavailable = 0x00151001,
+  SystemMcBoardCpuUsageError = 0x00151002,
+  SystemMcBoardCpuTemperatureError = 0x00151003,
+  SystemMcBoardCpuFrequencyLowError = 0x00151004,
+  SystemAlgBoardMemoryUsageError = 0x00151005,
+  SystemAlgBoardCpuUsageError = 0x00151006,
+  SystemAlgBoardCpuTemperatureError = 0x00151007,
+  SystemAlgBoardCpuFrequencyLowError = 0x00151008,
 };
 
 enum class FaultLevel {
@@ -299,7 +306,6 @@ enum class MachineStatus {
   ESTOP = 15,
   FALL = 16,
   LOCAL_REMOTE = 17,
-  LOW_LEVEL = 18,
 };
 
 enum class CtrlSource {
@@ -355,17 +361,17 @@ enum class LedEffect {
 };
 
 struct LedColor {
-  uint8_t r;
-  uint8_t g;
-  uint8_t b;
-  uint8_t a;
+  uint8_t r = 0;
+  uint8_t g = 0;
+  uint8_t b = 0;
+  uint8_t a = 0;
 };
 
 struct LedCommand {
-  LedId id;
-  LedEffect effect;
+  LedId id = LedId::UNKNOWN;
+  LedEffect effect = LedEffect::UNKNOWN;
   LedColor color;
-  uint32_t duration_ms;
+  uint32_t duration_ms = 0;
 };
 
 struct LedCommandAck {
@@ -521,7 +527,7 @@ struct CameraBitrateCmd {
   /// back camera.
   std::string camera_name;
   /// @brief Camera bitrate in bps (bit/s). Range: 50000-100000000.
-  uint32_t camera_bps;
+  uint32_t camera_bps = 0;
 };
 
 /// @brief Camera bitrate configuration acknowledgment information.
@@ -531,7 +537,7 @@ struct CameraBitrateAck {
   /// back camera.
   std::string camera_name;
   /// @brief Camera bitrate in bps (bit/s). Range: 50000-100000000.
-  uint32_t camera_bps;
+  uint32_t camera_bps = 0;
 };
 
 /// @brief A BLE charging dock discovered by protocol type 1018.
@@ -607,9 +613,9 @@ struct TaskStateInfo {
 
 struct PowerCtrlCfg {
   /// @brief Peripheral power type.
-  PeripheralPower power;
+  PeripheralPower power = PeripheralPower::UNKNOWN;
   /// @brief Enable or disable the power.
-  bool enable;
+  bool enable = false;
 };
 
 struct PowerCtrlAck {
@@ -620,12 +626,12 @@ struct PowerCtrlAck {
 };
 
 struct PosControlCmd {
-  float x;      // x position in meters
-  float y;      // y position in meters
-  float z;      // z position in meters
-  float roll;   // roll angle in radians
-  float pitch;  // pitch angle in radians
-  float yaw;    // yaw angle in radians
+  float x = 0.0f;      // x position in meters
+  float y = 0.0f;      // y position in meters
+  float z = 0.0f;      // z position in meters
+  float roll = 0.0f;   // roll angle in radians
+  float pitch = 0.0f;  // pitch angle in radians
+  float yaw = 0.0f;    // yaw angle in radians
 };
 
 }  // namespace robot_sdk

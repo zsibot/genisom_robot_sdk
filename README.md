@@ -1,6 +1,5 @@
 # Robot SDK User Guide
 
-Robot SDK is a C++17 client library for M1- and L2-series robots. It connects applications to a robot, streams state and sensor data, and provides model-aware motion, device, and task control.
 
 [中文](README_zh.md) · [Documentation Center](docs/en/index_en.md) · [API Reference](docs/en/sdk_client_api_en.md) · [Changelog](CHANGELOG.md)
 

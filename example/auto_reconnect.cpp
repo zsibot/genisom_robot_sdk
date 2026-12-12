@@ -16,7 +16,7 @@
 #include <thread>
 #include <unordered_map>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -44,7 +44,7 @@ static const char* GetStateString(ConnectionState state) {
 }
 
 // Data callback class
-class DataCallback : public IDataCallback {
+class DataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {
     // Periodically receive robot state data (process as needed)
@@ -63,7 +63,7 @@ class DataCallback : public IDataCallback {
 };
 
 // Control callback class (add callback methods as needed)
-class ControlCallback : public IControlCallback {};
+class ControlCallback : public IDogControlCallback {};
 
 int main(int argc, char* argv[]) {
   // Install signal handlers
@@ -94,12 +94,13 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client([](const std::error_code& ec) {}, config);
+  auto dog = sdk_client.GetDogHandler();
 
   // Set callbacks
   auto data_cb = std::make_shared<DataCallback>();
   auto ctrl_cb = std::make_shared<ControlCallback>();
-  sdk_client.SetDataCallback(data_cb);
-  sdk_client.SetControlCallback(ctrl_cb);
+  dog->SetDataCallback(data_cb);
+  dog->SetControlCallback(ctrl_cb);
 
   // Use synchronous mode for connection
   std::cout << "[INIT] Connecting to robot..." << std::endl;
@@ -129,7 +130,7 @@ int main(int argc, char* argv[]) {
       last_state = current_state;
     }
     // Send velocity commands
-    sdk_client.Move(0.0, 0.0, 0.0);
+    dog->Move(0.0, 0.0, 0.0);
 
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }

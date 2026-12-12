@@ -2,7 +2,7 @@
 
 ## What Is a Motion State (MotionStatus)
 
-Think of a "posture" as the robot body's **working mode**: standing, lying down, crawling,
+Think of a "posture" as the robot body's **current state**: standing, lying down, crawling,
 position control... The robot is in exactly one posture at a time, and the posture determines
 **which motion commands it can respond to**.
 
@@ -24,17 +24,17 @@ position control... The robot is in exactly one posture at a time, and the postu
 |:--|:--|:--|:--|:--|
 | Stand up | `StandUp()` | `STAND_UP` → `WALK` | `Move()` | Becomes ready to walk when done |
 | Walk posture | `Walk()` | `WALK` | `Move()` | Wire command: `action/walk` |
-| Balance stand | `BalanceStandUp()` | `BALANCE_STAND` | — | `ControlHead()` / `Turn()` / `HighLowStance()` (in-place mode) |
+| Balance stand | `BalanceStandUp()` | `BALANCE_STAND` | — | `ControlHead()` / `Turn()` / `HighLowStance()` |
 | Lie down | `LieDown()` | `LIE_DOWN` | — | — |
 | Stair | `Stair()` | `STAIR` | `Move()` | — |
 | Crawl | `Crawl()` | `CRAWL` | — | — |
 | Crawl walk | `CrawlWalk()` | `CRAWL_WALK` | `Move()` | — |
-| Climb | `Climb()` | `CLIMB` | `Move()` | General mode only |
-| Gait | `Gait()` | `GAIT` | `Move()` | General mode only |
-| Slim (narrow passage) | `Slim()` | `SLIM` | `Move()` | General mode only; unsupported on the L2 series |
-| Position control | `PosControl()` | `POS_CONTROL` | `PosMove()` | General mode only |
-| SameKnee walk | `SkWalk()` | `SK_WALK` | `Move()` | General mode only; **can only switch back to `StandUp`**; unsupported on the L2 series |
-| Sand | `Sand()` | `SAND` | `Move()` | General mode only; wire protocol `action/snow`; unsupported on the L2 series |
+| Climb | `Climb()` | `CLIMB` | `Move()` | — |
+| Gait | `Gait()` | `GAIT` | `Move()` | — |
+| Slim (narrow passage) | `Slim()` | `SLIM` | `Move()` | — |
+| Position control | `PosControl()` | `POS_CONTROL` | `PosMove()` | Cannot switch from position control to locked |
+| SameKnee walk | `SkWalk()` | `SK_WALK` | `Move()` | **Can only switch back to `Walk`** |
+| Sand | `Sand()` | `SAND` | `Move()` | — |
 | Locked | `Locked()` | `LOCKED` | — | Switching to any other posture unlocks automatically |
 
 > Calling an unsupported API on an L2-series robot does not send any command; the SDK returns
@@ -43,8 +43,8 @@ position control... The robot is in exactly one posture at a time, and the postu
 
 ## Posture Switching Rules
 
-1. **Any posture can switch directly to any other** — no need to return to StandUp first.
-   The only exception is `SkWalk`, which can only switch back to `StandUp`.
+1. **Any posture can switch directly to any other** — no need to return to Walk first.
+   The only exception is `SkWalk`, which can only switch back to `Walk`.
 2. **Locked**: switching to any other posture unlocks automatically; no separate unlock command exists.
 3. **Standing up reports `WALK` when done**: `STAND_UP` only appears while the robot is
    still in the standing-up process.

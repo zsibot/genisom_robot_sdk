@@ -16,7 +16,7 @@
 #include <sstream>
 #include <string>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -70,7 +70,7 @@ LedEffect ParseLedEffect(const std::string& value) {
   return LedEffect::UNKNOWN;
 }
 
-class LedCallback : public IControlCallback {
+class LedCallback : public IDogControlCallback {
  public:
   void OnSetLedAutoMode(const LedAutoModeAck& ack) override {
     std::cout << "[ACK] Set LED mode: "
@@ -181,7 +181,7 @@ bool ParseLedCommandLine(const std::string& line, LedCommand& cmd) {
   return true;
 }
 
-void ProcessCommand(const std::string& line, SDKClient& sdk_client) {
+void ProcessCommand(const std::string& line, DogHandler& dog) {
   if (line.empty()) return;
 
   if (line == "h" || line == "help") {
@@ -195,11 +195,11 @@ void ProcessCommand(const std::string& line, SDKClient& sdk_client) {
 
   std::error_code ec;
   if (line == "auto") {
-    ec = sdk_client.SetLedAutoMode(true, 0);
+    ec = dog.SetLedAutoMode(true, 0);
   } else if (line == "manual") {
-    ec = sdk_client.SetLedAutoMode(false, 0);
+    ec = dog.SetLedAutoMode(false, 0);
   } else if (line == "get") {
-    ec = sdk_client.GetLedAutoMode(0);
+    ec = dog.GetLedAutoMode(0);
   } else {
     LedCommand cmd{};
     if (!ParseLedCommandLine(line, cmd)) {
@@ -207,7 +207,7 @@ void ProcessCommand(const std::string& line, SDKClient& sdk_client) {
                 << std::endl;
       return;
     }
-    ec = sdk_client.SetLedCommand(cmd, 0);
+    ec = dog.SetLedCommand(cmd, 0);
   }
 
   if (ec) {
@@ -227,7 +227,8 @@ int main(int argc, char* argv[]) {
   }
 
   SDKClient sdk_client;
-  sdk_client.SetControlCallback(std::make_shared<LedCallback>());
+  auto dog = sdk_client.GetDogHandler();
+  dog->SetControlCallback(std::make_shared<LedCallback>());
 
   std::cout << "[INIT] Connecting to " << argv[1] << ":" << argv[2] << "..."
             << std::endl;
@@ -260,7 +261,7 @@ int main(int argc, char* argv[]) {
   while (g_running) {
     std::cout << "led> " << std::flush;
     if (!std::getline(std::cin, line)) break;
-    ProcessCommand(line, sdk_client);
+    ProcessCommand(line, *dog);
   }
 
   std::cout << "[SHUTDOWN] Disconnecting..." << std::endl;

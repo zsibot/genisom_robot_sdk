@@ -15,7 +15,7 @@
 #include <optional>
 #include <string>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 namespace {
 
@@ -47,8 +47,8 @@ void PrintDockInfo(const DockInfo& info) {
             << std::endl;
 }
 
-class DockPairingCallbacks final : public IDataCallback,
-                                   public IControlCallback {
+class DockPairingCallbacks final : public IDogDataCallback,
+                                   public IDogControlCallback {
  public:
   void OnDockScanConfig(bool on) override {
     std::cout << "[1008 ACK] Dock scan " << (on ? "enabled" : "disabled")
@@ -189,9 +189,10 @@ int main(int argc, char* argv[]) {
   SDKClient client([](const std::error_code& ec) {
     std::cerr << "SDK communication error: " << ec.message() << std::endl;
   });
+  auto dog = client.GetDogHandler();
   auto callbacks = std::make_shared<DockPairingCallbacks>();
-  client.SetDataCallback(callbacks);
-  client.SetControlCallback(callbacks);
+  dog->SetDataCallback(callbacks);
+  dog->SetControlCallback(callbacks);
 
   std::cout << "Connecting to " << argv[1] << ':' << argv[2] << "..."
             << std::endl;
@@ -216,10 +217,10 @@ int main(int argc, char* argv[]) {
 
     switch (command.front()) {
       case '1':
-        PrintSendResult("enable scan", client.SetDockScanConfig(true));
+        PrintSendResult("enable scan", dog->SetDockScanConfig(true));
         break;
       case '2':
-        PrintSendResult("disable scan", client.SetDockScanConfig(false));
+        PrintSendResult("disable scan", dog->SetDockScanConfig(false));
         break;
       case '3':
         PrintScanResult(callbacks->LatestScan());
@@ -241,13 +242,13 @@ int main(int argc, char* argv[]) {
         }
         DockConnectConfig config;
         config.address = selected_address;
-        PrintSendResult("connect dock", client.ConnectDock(config));
+        PrintSendResult("connect dock", dog->ConnectDock(config));
       } break;
       case '6':
-        PrintSendResult("query dock info", client.GetDockInfo());
+        PrintSendResult("query dock info", dog->GetDockInfo());
         break;
       case '7':
-        PrintSendResult("disconnect dock", client.DisconnectDock());
+        PrintSendResult("disconnect dock", dog->DisconnectDock());
         break;
       case 'h':
       case 'H':
@@ -266,7 +267,7 @@ int main(int argc, char* argv[]) {
   std::cout << "[SHUTDOWN] Disabling scan and disconnecting SDK..."
             << std::endl;
   if (client.IsConnected()) {
-    client.SetDockScanConfig(false);
+    dog->SetDockScanConfig(false);
     client.Disconnect(true);
   }
   return EXIT_SUCCESS;

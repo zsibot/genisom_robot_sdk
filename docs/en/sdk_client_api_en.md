@@ -2,11 +2,26 @@
 
 ## Overview
 
-`SDKClient` is the core class of the Robot SDK. It manages the connection and sends all commands,
-covering motion & posture control, speed control, lights, data report configuration, control ownership,
-camera, charging dock pairing, recharge/undock tasks, peripheral power, and LED effects.
+`SDKClient` is the core class of the Robot SDK. It **only manages the connection**
+(connecting, disconnecting, and auto-reconnect); commands are split by robot type across two
+handlers, obtained via `sdk_client.GetDogHandler()` / `sdk_client.GetHumanoidHandler()`:
 
-- Namespace: `robot_sdk`; header: `robot_sdk/sdk_client.hpp`
+- **`DogHandler`**: dog commands, about 50 APIs covering motion & posture control, speed control,
+  lights, data report configuration, charging dock pairing, control ownership, camera,
+- **`HumanoidHandler`**: humanoid commands, about 9 APIs (stand up, walk, Passive, velocity, IMU
+
+Data/control callbacks are registered via `handler->SetDataCallback()` / `handler->SetControlCallback()`
+(see [Callback Registration](#callback-registration)).
+
+```cpp
+SDKClient sdk_client;                            // connection management
+auto dog = sdk_client.GetDogHandler();           // dog commands
+auto humanoid = sdk_client.GetHumanoidHandler(); // humanoid commands
+dog->SetDataCallback(my_data_callback);          // callbacks are registered on the handler
+```
+
+- Namespace: `robot_sdk`; headers: `robot_sdk/sdk_client.hpp` (handlers: `robot_sdk/dog_handler.hpp`,
+  `robot_sdk/humanoid_handler.hpp`)
 - Per-model API support: see the [API capability matrix](sdk_api_capability_en.md)
 - Callbacks (data reports and command ACKs): see the [Callback Reference](sdk_callback_en.md)
 
@@ -14,7 +29,8 @@ camera, charging dock pairing, recharge/undock tasks, peripheral power, and LED 
 
 ### 1. Synchronous vs. Asynchronous Modes
 
-Except `Connect`/`Disconnect`, every command API shares two common parameters:
+Except `Connect`/`Disconnect` on `SDKClient`, every command API on the handlers shares two
+common parameters:
 
 | Parameter | Type | Default | Description |
 |:--|:--|:--|:--|
@@ -72,22 +88,25 @@ except the software e-stop. See [Control Ownership](sdk_control_ownership_en.md)
 
 ## API Overview
 
-| Group | APIs |
-|:--|:--|
-| [Connection Management](#connection-management) | `Connect`, `Disconnect`, `IsConnected`, `GetConnectionState` |
-| [Callback Registration](#callback-registration) | `SetControlCallback`, `SetDataCallback` |
-| [Safety](#safety) | `SoftEmergencyStop` |
-| [Posture Control](#posture-control) | `StandUp`, `BalanceStandUp`, `LieDown`, `Stair`, `Crawl`, `CrawlWalk`, `Climb`, `Slim`, `Gait`, `Walk`, `PosControl`, `SkWalk`, `Sand`, `ReverseHeadTail`, `Locked` |
-| [Motion Control](#motion-control) | `Move`, `PosMove`, `Turn`, `ControlHead`, `HighLowStance`, `SetSpeed` |
-| [Lights & Perception Switches](#lights--perception-switches) | `FrontLight`, `BackLight`, `AutoModeLight`, `ObstacleAvoidance` |
-| [Data Report Configuration](#data-report-configuration) | `SetImuConfig`, `SetLuxConfig`, `SetMcConfig`, `SetSpeedReportConfig`, `SetJointStateConfig` |
-| [Charging Dock Pairing](#charging-dock-pairing) | `SetDockScanConfig`, `ConnectDock`, `DisconnectDock`, `GetDockInfo` |
-| [Control Ownership](#control-ownership) | `TakeControl`, `ReleaseControl` |
-| [Camera](#camera) | `UpdateCameraBitrate` |
-| [Tasks & State Switching](#tasks--state-switching) | `StartRechargeTask`, `StopRechargeTask`, `StartUnDockTask`, `StopUnDockTask`, `SwitchRemoteState`, `SwitchIdleState` |
-| [Peripheral Power](#peripheral-power) | `SetPeriphPower`, `GetPeriphPower` |
-| [LED Effects](#led-effects) | `SetLedAutoMode`, `GetLedAutoMode`, `SetLedCommand` |
-| [Version & Device Info](#version--device-info) | `Version`, `ProtocolVersion`, `SystemVersion`, `GetDeviceInfo` |
+`SDKClient` keeps only connection management and version queries; every other command lives on
+`DogHandler` (the humanoid counterparts live on `HumanoidHandler`).
+
+| Group | APIs | Owner |
+|:--|:--|:--|
+| [Connection Management](#connection-management) | `Connect`, `Disconnect`, `IsConnected`, `GetConnectionState` | `SDKClient` |
+| [Callback Registration](#callback-registration) | `SetControlCallback`, `SetDataCallback` | Each handler |
+| [Safety](#safety) | `SoftEmergencyStop` | `DogHandler` |
+| [Posture Control](#posture-control) | `StandUp`, `BalanceStandUp`, `LieDown`, `Stair`, `Crawl`, `CrawlWalk`, `Climb`, `Slim`, `Gait`, `Walk`, `PosControl`, `SkWalk`, `Sand`, `ReverseHeadTail`, `Locked` | `DogHandler` |
+| [Motion Control](#motion-control) | `Move`, `PosMove`, `Turn`, `ControlHead`, `HighLowStance`, `SetSpeed` | `DogHandler` |
+| [Lights & Perception Switches](#lights--perception-switches) | `FrontLight`, `BackLight`, `AutoModeLight`, `ObstacleAvoidance` | `DogHandler` |
+| [Data Report Configuration](#data-report-configuration) | `SetImuConfig`, `SetLuxConfig`, `SetMcConfig`, `SetSpeedReportConfig`, `SetJointStateConfig` | `DogHandler` |
+| [Charging Dock Pairing](#charging-dock-pairing) | `SetDockScanConfig`, `ConnectDock`, `DisconnectDock`, `GetDockInfo` | `DogHandler` |
+| [Control Ownership](#control-ownership) | `TakeControl`, `ReleaseControl` | `DogHandler` |
+| [Camera](#camera) | `UpdateCameraBitrate` | `DogHandler` |
+| [Tasks & State Switching](#tasks--state-switching) | `StartRechargeTask`, `StopRechargeTask`, `StartUnDockTask`, `StopUnDockTask`, `SwitchRemoteState`, `SwitchIdleState` | `DogHandler` |
+| [Peripheral Power](#peripheral-power) | `SetPeriphPower`, `GetPeriphPower` | `DogHandler` |
+| [LED Effects](#led-effects) | `SetLedAutoMode`, `GetLedAutoMode`, `SetLedCommand` | `DogHandler` |
+| [Version & Device Info](#version--device-info) | `Version`, `ProtocolVersion`, `SystemVersion`, `GetDeviceInfo` | `SDKClient` |
 
 ## Type Definitions
 
@@ -126,6 +145,11 @@ SDKClient(ErrorHandler error_callback = [](const std::error_code&) {},
 
 Stops the I/O threads, disconnects, and releases resources automatically. Calling `Disconnect()`
 explicitly is not required, but recommended for deterministic shutdown behavior.
+
+**Constraint on fork():** constructing an `SDKClient` starts background threads, which are not
+inherited by the child process after `fork()`. Using or destroying an `SDKClient` object inherited
+from the parent inside the child process is undefined behavior (crash or hang). If the child
+process needs the SDK, construct a new `SDKClient` instance after the fork.
 
 ---
 
@@ -201,10 +225,15 @@ Returns the `ConnectionState` enum (`DISCONNECTED` / `CONNECTING` / `HANDSHAKING
 
 ## Callback Registration
 
+Callbacks are registered on each handler: the method names are identical, but the callback types
+differ by robot type — `DogHandler` uses `IDogDataCallback` / `IDogControlCallback`, while
+`HumanoidHandler` uses `IHumanoidDataCallback` / `IHumanoidControlCallback`.
+
 ### SetControlCallback — Register Command ACK Callbacks
 
 ```cpp
-void SetControlCallback(std::shared_ptr<IControlCallback> control_callback)
+void DogHandler::SetControlCallback(std::shared_ptr<IDogControlCallback> control_callback)
+void HumanoidHandler::SetControlCallback(std::shared_ptr<IHumanoidControlCallback> control_callback)
 ```
 
 Registers callbacks for command acknowledgments ("robot received the command" confirmations
@@ -213,7 +242,8 @@ and business results). Full list: [Callback Reference](sdk_callback_en.md).
 ### SetDataCallback — Register Data Report Callbacks
 
 ```cpp
-void SetDataCallback(std::shared_ptr<IDataCallback> data_callback)
+void DogHandler::SetDataCallback(std::shared_ptr<IDogDataCallback> data_callback)
+void HumanoidHandler::SetDataCallback(std::shared_ptr<IHumanoidDataCallback> data_callback)
 ```
 
 Registers callbacks for data actively reported by the robot (sensors, state, faults,
@@ -250,7 +280,7 @@ observers may call it too, so safety logic never has to wait for control.
 
 ## Posture Control
 
-The following APIs are all posture-switch commands taking only the common
+The following APIs are all posture-switch commands on `DogHandler`, taking only the common
 `timeout_ms` / `handler` parameters (see [Sync vs. Async](#1-synchronous-vs-asynchronous-modes)).
 Each has a one-to-one ACK callback (see the [Callback Reference](sdk_callback_en.md)).
 
@@ -261,13 +291,13 @@ std::error_code LieDown(int timeout_ms = 0, WriteHandler handler = ...);        
 std::error_code Stair(int timeout_ms = 0, WriteHandler handler = ...);          // Stair posture
 std::error_code Crawl(int timeout_ms = 0, WriteHandler handler = ...);          // Crawl
 std::error_code CrawlWalk(int timeout_ms = 0, WriteHandler handler = ...);      // Crawl walk
-std::error_code Climb(int timeout_ms = 0, WriteHandler handler = ...);          // Climb platform (general mode)
-std::error_code Slim(int timeout_ms = 0, WriteHandler handler = ...);           // Slim / narrow passage (general mode)
-std::error_code Gait(int timeout_ms = 0, WriteHandler handler = ...);           // Gait (general mode)
+std::error_code Climb(int timeout_ms = 0, WriteHandler handler = ...);          // Climb platform
+std::error_code Slim(int timeout_ms = 0, WriteHandler handler = ...);           // Slim / narrow passage
+std::error_code Gait(int timeout_ms = 0, WriteHandler handler = ...);           // Gait
 std::error_code Walk(int timeout_ms = 0, WriteHandler handler = ...);           // Walk posture
-std::error_code PosControl(int timeout_ms = 0, WriteHandler handler = ...);     // Enter position-control posture (general mode)
-std::error_code SkWalk(int timeout_ms = 0, WriteHandler handler = ...);         // SameKnee walk (general mode)
-std::error_code Sand(int timeout_ms = 0, WriteHandler handler = ...);           // Sand posture (general mode)
+std::error_code PosControl(int timeout_ms = 0, WriteHandler handler = ...);     // Enter position-control posture
+std::error_code SkWalk(int timeout_ms = 0, WriteHandler handler = ...);         // SameKnee walk
+std::error_code Sand(int timeout_ms = 0, WriteHandler handler = ...);           // Sand posture
 std::error_code ReverseHeadTail(int timeout_ms = 0, WriteHandler handler = ...);// Reverse head/tail
 std::error_code Locked(int timeout_ms = 0, WriteHandler handler = ...);         // Lock joints
 ```
@@ -290,7 +320,8 @@ Key notes:
   `robot_sdk::Errc::UnsupportedDeviceOperation`. Full matrix: [API capability matrix](sdk_api_capability_en.md).
 
 ```cpp
-auto ec = client.SkWalk();
+auto dog = sdk_client.GetDogHandler();
+auto ec = dog->SkWalk();
 if (ec == robot_sdk::Errc::UnsupportedDeviceOperation) {
     // SameKnee walk is not supported on this model
 }
@@ -308,7 +339,7 @@ std::error_code Move(float left_right, float forward_back, float yaw,
                      WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-Moves the robot in general mode. All three arguments are normalized ratios; the actual speed
+Moves the robot. All three arguments are normalized ratios; the actual speed
 is scaled by the current speed level (`SetSpeed`) — see the
 [SpeedLevel mapping table](sdk_type_en.md#speedlevel--speed-level). The latest Move command
 stays effective on the robot for 1 second, so send it periodically (10–20 Hz recommended)
@@ -339,10 +370,12 @@ std::error_code MoveVelocity(float x, float y, float yaw,
 Sends body-frame velocity in physical units, intended for a higher-level controller that already
 produces velocity commands. Unlike the normalized joystick input of `Move()`, `MoveVelocity()`
 does not take `[-1, 1]` ratios.
-**Physical units do not bypass speed limiting:** `x/y/yaw` are saturated according to the current
-`SetSpeed()` level and the [SpeedLevel mapping table](sdk_type_en.md#speedlevel--speed-level);
-requests above that level's permitted range are not forwarded unchanged. Motion-timeout protection
-is retained. Send periodically for continuous motion (10–20 Hz recommended).
+**Speed saturation is not performed on the SDK side:** the SDK applies no mapping or saturation
+to `x/y/yaw` and forwards the values unchanged to the robot body; speed limiting is enforced by
+the body-side module according to the current `SetSpeed()` level (see the
+[SpeedLevel mapping table](sdk_type_en.md#speedlevel--speed-level)). If `SetSpeed()` has been
+called, oversized velocity values are saturated on the body side and are not executed as-is.
+Motion-timeout protection is retained. Send periodically for continuous motion (10–20 Hz recommended).
 
 **Parameters:**
 
@@ -365,7 +398,7 @@ std::error_code PosMove(PosControlCmd cmd, int timeout_ms = 0,
                         WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-Sets the target body pose in position-control mode; enter the posture first via `PosControl()`.
+Sets the target body pose in position-control posture; enter the posture first via `PosControl()`.
 
 **Parameters:**
 
@@ -438,7 +471,7 @@ std::error_code SetSpeed(int speed_level, int timeout_ms = 0,
                          WriteHandler handler = [](const std::error_code&, std::size_t) {})
 ```
 
-Sets the speed level, which scales the actual velocity limits of `Move()` in general mode
+Sets the speed level, which scales the actual velocity limits of `Move()`
 (default: low). See the [SpeedLevel mapping table](sdk_type_en.md#speedlevel--speed-level)
 for how normalized values map to real speeds at each level.
 
@@ -493,7 +526,7 @@ std::error_code SetJointStateConfig(bool on, int timeout_ms = 0, WriteHandler ha
 
 | API | Parameters | Data Callback | Report Rate |
 |:--|:--|:--|:--|
-| `SetImuConfig` | `freq`: [0, 100], 0 disables | `OnImuData` | As configured |
+| `SetImuConfig` | `freq`: 0 disables, 1 enables | `OnImuData` | Fixed 200 Hz |
 | `SetLuxConfig` | `on`: switch | `OnLuxData` | Fixed 1 Hz |
 | `SetMcConfig` | `on`: switch | `OnMcData` | Fixed 50 Hz |
 | `SetSpeedReportConfig` | `on` + `frequency`: [1, 50] Hz | `OnSpeedData` | As configured |
@@ -706,7 +739,7 @@ Key notes:
 
 ```cpp
 LedCommand cmd{LedId::ALL, LedEffect::BLINK, {255, 128, 0, 255}, 300};
-client.SetLedCommand(cmd);
+client.GetDogHandler()->SetLedCommand(cmd);
 ```
 
 ---
@@ -778,6 +811,7 @@ if (!ec) {
 ```cpp
 #include <iostream>
 #include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 using namespace robot_sdk;
 
 int main() {
@@ -791,15 +825,15 @@ int main() {
         return -1;
     }
 
-    client.StandUp(2000);          // Sync: wait for the send to complete
-    client.Move(0.0f, 0.5f, 0.0f); // Async: half-speed forward
+    auto dog = client.GetDogHandler();  // Dog command handler
+    dog->StandUp(2000);                 // Sync: wait for the send to complete
+    dog->Move(0.0f, 0.5f, 0.0f);        // Async: half-speed forward
     client.Disconnect(true);
     return 0;
 }
 ```
 
 More examples in the `example/` directory: `control.cpp` (motion), `take_control.cpp` (ownership),
-`led.cpp` (LED effects), `recharge.cpp` (recharge task), etc.
 
 ## Related Documents
 

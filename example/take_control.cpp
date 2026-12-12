@@ -18,7 +18,7 @@
 #include <mutex>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -71,7 +71,7 @@ static const char* GetControlSourceString(CtrlSource source) {
 /// @brief Control ownership management
 class TakeControlManager {
  public:
-  TakeControlManager(SDKClient& client) : client_(client) {}
+  TakeControlManager(DogHandler& handler) : handler_(handler) {}
 
   ~TakeControlManager() { Stop(); }
   void Start() {
@@ -103,7 +103,7 @@ class TakeControlManager {
       if (!running_) break;
 
       auto ec =
-          client_.TakeControl(5000);  // Synchronous mode, 5 second timeout
+          handler_.TakeControl(5000);  // Synchronous mode, 5 second timeout
       if (!ec) {
         std::cout << "[TAKE_CONTROL] ✓ Successfully took control" << std::endl;
         continue;
@@ -113,7 +113,7 @@ class TakeControlManager {
     }
   }
 
-  SDKClient& client_;
+  DogHandler& handler_;
   std::thread take_control_thread_;
   std::mutex take_control_mtx_;
   std::condition_variable take_control_cv_;
@@ -121,7 +121,7 @@ class TakeControlManager {
 };
 
 // Data Callback Class - asynchronously receive robot sensor data
-class AsyncDataCallback : public IDataCallback {
+class AsyncDataCallback : public IDogDataCallback {
  public:
   AsyncDataCallback() = default;
   void SetTakeControlManager(TakeControlManager* mgr) {
@@ -164,7 +164,7 @@ class AsyncDataCallback : public IDataCallback {
 };
 
 // Control Callback Class - asynchronously receive control command confirmations
-class AsyncControlCallback : public IControlCallback {
+class AsyncControlCallback : public IDogControlCallback {
  public:
   void OnTakeControlAck(const TakeControlAck& ack) override {
     std::cout << "[CTRL] ✓ Take Control Ack: "
@@ -198,17 +198,18 @@ int main(int argc, char* argv[]) {
   try {
     // 1. Create SDK client
     SDKClient client;
+    auto dog = client.GetDogHandler();
 
     // Initialize take control manager
-    TakeControlManager take_control_mgr(client);
+    TakeControlManager take_control_mgr(*dog);
     take_control_mgr.Start();
 
     // 2. Set callbacks
     auto data_cb = std::make_shared<AsyncDataCallback>();
     auto ctrl_cb = std::make_shared<AsyncControlCallback>();
     data_cb->SetTakeControlManager(&take_control_mgr);
-    client.SetDataCallback(data_cb);
-    client.SetControlCallback(ctrl_cb);
+    dog->SetDataCallback(data_cb);
+    dog->SetControlCallback(ctrl_cb);
 
     // 3. Asynchronous connection (non-blocking, returns immediately)
     std::cout << "[INFO] Initiating asynchronous connection..." << std::endl;

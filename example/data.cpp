@@ -25,7 +25,7 @@
 #include <mutex>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -50,7 +50,7 @@ static int count = 0;
  * - Time-consuming operations (database writes, file I/O, network transmission,
  * etc.) must be handled in separate threads
  */
-class DataCallback : public IDataCallback {
+class DataCallback : public IDogDataCallback {
  public:
   void OnImuData(const ImuData& data) override {
     std::cout << "\n[IMU] Inertial Measurement Unit Data:" << std::endl;
@@ -150,7 +150,7 @@ class DataCallback : public IDataCallback {
  * @brief Control Callback Class - Receives confirmation for sensor
  * configuration commands
  */
-class ControlCallback : public IControlCallback {
+class ControlCallback : public IDogControlCallback {
  public:
   void OnLuxConfig(bool on) override {
     std::cout << "[CTRL] ✓ Lux sensor config: " << (on ? "ON" : "OFF")
@@ -181,50 +181,50 @@ class ControlCallback : public IControlCallback {
 /**
  * @brief Demonstrate sensor data subscription process
  */
-void DemoSensorData(SDKClient& client) {
+void DemoSensorData(DogHandler& dog) {
   std::cout << "\n========== IMU Sensor Demo ==========" << std::endl;
   std::cout << "[CMD] Enabling IMU @ 200Hz..." << std::endl;
-  client.SetImuConfig(200);
+  dog.SetImuConfig(200);
   std::this_thread::sleep_for(std::chrono::seconds(3));
 
   std::cout << "[CMD] Disabling IMU..." << std::endl;
-  client.SetImuConfig(0);
+  dog.SetImuConfig(0);
   std::this_thread::sleep_for(std::chrono::seconds(1));
 
   std::cout << "\n========== Lux Sensor Demo ==========" << std::endl;
   std::cout << "[CMD] Enabling light sensor..." << std::endl;
-  client.SetLuxConfig(true);
+  dog.SetLuxConfig(true);
   std::this_thread::sleep_for(std::chrono::seconds(5));
 
   std::cout << "[CMD] Disabling light sensor..." << std::endl;
-  client.SetLuxConfig(false);
+  dog.SetLuxConfig(false);
   std::this_thread::sleep_for(std::chrono::seconds(1));
 
   std::cout << "\n========== Motion Data Demo ==========" << std::endl;
   std::cout << "[CMD] Enabling motion control data..." << std::endl;
-  client.SetMcConfig(true);
+  dog.SetMcConfig(true);
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Disabling motion control data..." << std::endl;
-  client.SetMcConfig(false);
+  dog.SetMcConfig(false);
   std::this_thread::sleep_for(std::chrono::seconds(1));
 
   std::cout << "\n========== Speed Data Demo ==========" << std::endl;
   std::cout << "[CMD] Enabling speed data @ 20Hz..." << std::endl;
-  client.SetSpeedReportConfig(true, 20);
+  dog.SetSpeedReportConfig(true, 20);
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Disabling speed data..." << std::endl;
-  client.SetSpeedReportConfig(false, 0);
+  dog.SetSpeedReportConfig(false, 0);
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "\n========== Joint State Data Demo ==========" << std::endl;
   std::cout << "[CMD] Enabling joint state data..." << std::endl;
-  client.SetJointStateConfig(true);
+  dog.SetJointStateConfig(true);
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Disabling joint state data..." << std::endl;
-  client.SetJointStateConfig(false);
+  dog.SetJointStateConfig(false);
   std::this_thread::sleep_for(std::chrono::seconds(3));
 
   std::cout << "\n[INFO] All sensor demos completed" << std::endl;
@@ -253,6 +253,7 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client;
+  auto dog = sdk_client.GetDogHandler();
 
   std::cout << "[INFO] SDK Version: " << sdk_client.Version() << std::endl;
   std::cout << "[INFO] Protocol Version: " << sdk_client.ProtocolVersion()
@@ -262,8 +263,8 @@ int main(int argc, char* argv[]) {
   // Set callbacks
   auto data_cb = std::make_shared<DataCallback>();
   auto ctrl_cb = std::make_shared<ControlCallback>();
-  sdk_client.SetDataCallback(data_cb);
-  sdk_client.SetControlCallback(ctrl_cb);
+  dog->SetDataCallback(data_cb);
+  dog->SetControlCallback(ctrl_cb);
 
   // Asynchronous connection to robot
   std::cout << "[INIT] Connecting to robot..." << std::endl;
@@ -295,7 +296,7 @@ int main(int argc, char* argv[]) {
   }
 
   // Execute sensor data subscription demonstration
-  DemoSensorData(sdk_client);
+  DemoSensorData(*dog);
 
   // Clean up and exit
   std::cout << "\n[SHUTDOWN] Disconnecting..." << std::endl;

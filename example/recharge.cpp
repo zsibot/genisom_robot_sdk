@@ -26,7 +26,7 @@
 #include <mutex>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -99,7 +99,6 @@ const std::unordered_map<MachineStatus, const char*> g_machine_status_map = {
     {MachineStatus::ESTOP, "Estop"},
     {MachineStatus::FALL, "Fall"},
     {MachineStatus::LOCAL_REMOTE, "LocalRemote"},
-    {MachineStatus::LOW_LEVEL, "LowLevel"},
     {MachineStatus::UNKNOWN, "Unknown"}};
 
 // Signal handler function
@@ -118,7 +117,7 @@ void SignalHandler(int signal) {
  * - Time-consuming operations (database writes, file I/O, network transmission,
  * etc.) must be handled in separate threads
  */
-class DataCallback : public IDataCallback {
+class DataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {
     std::lock_guard<std::mutex> lock(g_state_mtx);
@@ -152,7 +151,7 @@ class DataCallback : public IDataCallback {
  * After the SDK sends control commands, the robot confirms receipt through this
  * callback
  */
-class ControlCallback : public IControlCallback {
+class ControlCallback : public IDogControlCallback {
  public:
   void OnStartRechargeTask() override {
     std::cout << "\n[CTRL] ✓ Start Recharge Task command acknowledged by robot"
@@ -269,7 +268,7 @@ void PrintRobotState(const RobotState& data) {
 }
 
 // Command handler function type
-using CommandHandler = std::function<void(SDKClient&)>;
+using CommandHandler = std::function<void(DogHandler&)>;
 
 /**
  * @brief Print control help information
@@ -286,51 +285,51 @@ void PrintHelp() {
 
 /**
  * @brief Create keyboard command handler mapping table
- * @param sdk_client SDK client reference
+ * @param dog Dog handler reference
  * @return Command mapping table
  */
-std::map<char, CommandHandler> CreateCommandTable(SDKClient& sdk_client) {
+std::map<char, CommandHandler> CreateCommandTable(DogHandler& dog) {
   return {
 
-      {'1', [](SDKClient& client) { client.StartRechargeTask(); }},
+      {'1', [](DogHandler& client) { client.StartRechargeTask(); }},
 
-      {'2', [](SDKClient& client) { client.StopRechargeTask(); }},
+      {'2', [](DogHandler& client) { client.StopRechargeTask(); }},
 
-      {'3', [](SDKClient& client) { client.StartUnDockTask(); }},
+      {'3', [](DogHandler& client) { client.StartUnDockTask(); }},
 
-      {'4', [](SDKClient& client) { client.StopUnDockTask(); }},
+      {'4', [](DogHandler& client) { client.StopUnDockTask(); }},
 
-      {'r', [](SDKClient& client) { client.SwitchRemoteState(); }},
+      {'r', [](DogHandler& client) { client.SwitchRemoteState(); }},
       // ============ Directional Movement ============
-      {'w', [](SDKClient& client) { client.Move(0.0, 0.11, 0.0); }},  // Forward
-      {'a', [](SDKClient& client) { client.Move(0.1, 0.0, 0.0); }},   // Left
+      {'w', [](DogHandler& client) { client.Move(0.0, 0.11, 0.0); }},  // Forward
+      {'a', [](DogHandler& client) { client.Move(0.1, 0.0, 0.0); }},   // Left
       {'s',
-       [](SDKClient& client) { client.Move(0.0, -0.11, 0.0); }},  // Backward
-      {'d', [](SDKClient& client) { client.Move(-0.1, 0.0, 0.0); }},  // Right
+       [](DogHandler& client) { client.Move(0.0, -0.11, 0.0); }},  // Backward
+      {'d', [](DogHandler& client) { client.Move(-0.1, 0.0, 0.0); }},  // Right
       // ============ Stop and Status ============
       {' ',
-       [](SDKClient& client) {  // Stop all motion
+       [](DogHandler& client) {  // Stop all motion
          client.Move(0.0, 0.0, 0.0);
          client.Turn(0);
          client.ControlHead(0.0, 0.0);
          std::cout << "[CMD] Stop all motion" << std::endl;
        }},
       {'p',
-       [](SDKClient& client) {  // Stop all motion
+       [](DogHandler& client) {  // Stop all motion
          client.Move(0.0, 0.0, 0.0);
          client.Turn(0);
          client.ControlHead(0.0, 0.0);
          std::cout << "[CMD] Stop all motion" << std::endl;
        }},
       {'o',
-       [](SDKClient& client) {  // Print status
+       [](DogHandler& client) {  // Print status
          std::lock_guard<std::mutex> lock(g_state_mtx);
          PrintRobotState(g_robot_state);
        }},
-      {'h', [](SDKClient& client) { PrintHelp(); }},  // Help
+      {'h', [](DogHandler& client) { PrintHelp(); }},  // Help
 
       // ============ Others ============
-      {'\n', [](SDKClient& client) {}},  // Enter (no-op
+      {'\n', [](DogHandler& client) {}},  // Enter (no-op
   };
 }
 
@@ -357,6 +356,7 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client;
+  auto dog = sdk_client.GetDogHandler();
 
   std::cout << "[INFO] SDK Version: " << sdk_client.Version() << std::endl;
   std::cout << "[INFO] Protocol Version: " << sdk_client.ProtocolVersion()
@@ -366,8 +366,8 @@ int main(int argc, char* argv[]) {
   // Set callbacks
   auto data_cb = std::make_shared<DataCallback>();
   auto ctrl_cb = std::make_shared<ControlCallback>();
-  sdk_client.SetDataCallback(data_cb);
-  sdk_client.SetControlCallback(ctrl_cb);
+  dog->SetDataCallback(data_cb);
+  dog->SetControlCallback(ctrl_cb);
 
   // Asynchronous connection to robot
   std::cout << "[INIT] Connecting to robot..." << std::endl;
@@ -406,7 +406,7 @@ int main(int argc, char* argv[]) {
   PrintHelp();
 
   // Create command mapping table
-  auto command_table = CreateCommandTable(sdk_client);
+  auto command_table = CreateCommandTable(*dog);
 
   // Main control loop
   std::cout << "[READY] Waiting for commands...\n" << std::endl;
@@ -423,7 +423,7 @@ int main(int argc, char* argv[]) {
     auto it = command_table.find(c);
     if (it != command_table.end()) {
       try {
-        it->second(sdk_client);
+        it->second(*dog);
       } catch (const std::exception& e) {
         std::cerr << "[ERROR] Command execution failed: " << e.what()
                   << std::endl;

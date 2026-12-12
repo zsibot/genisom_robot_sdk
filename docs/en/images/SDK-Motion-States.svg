@@ -51,7 +51,7 @@
   <text x="495" y="294" class="chip" fill="#15803d">Walk</text>
   <text x="660" y="294" class="chip" fill="#15803d">Sand</text>
   <text x="88" y="352" class="note">• After standing up, motion_status becomes WALK (ready to move)</text>
-  <text x="88" y="376" class="note">• Climb / Gait / Slim / Sand work in general mode only</text>
+  <text x="88" y="376" class="note">• Climb / Gait / Slim / Sand support Move() locomotion</text>
   <text x="88" y="400" class="note">• Slim / Sand are unsupported on the L2 series</text>
 
   <!-- In-place postures -->
@@ -69,7 +69,7 @@
   <text x="933" y="234" class="chip" fill="#1d4ed8">BalanceStandUp</text>
   <text x="1144" y="234" class="chip" fill="#1d4ed8">LieDown</text>
   <text x="1320" y="234" class="chip" fill="#1d4ed8">Crawl</text>
-  <text x="818" y="282" class="note">Exclusive adjustments of BalanceStandUp (in-place mode only):</text>
+  <text x="818" y="282" class="note">Exclusive adjustments of BalanceStandUp:</text>
   <g fill="#dbeafe" stroke="#93c5fd">
     <rect x="818" y="300" width="190" height="38" rx="10"/>
     <rect x="1024" y="300" width="190" height="38" rx="10"/>
@@ -87,7 +87,7 @@
   </g>
   <circle cx="92" cy="496" r="9" fill="#7c3aed"/>
   <text x="112" y="503" class="card-title">Position-Control Posture</text>
-  <text x="112" y="528" class="card-sub">Set the target body pose directly (general mode only)</text>
+  <text x="112" y="528" class="card-sub">Set the target body pose directly</text>
   <g fill="#f5f3ff" stroke="#c4b5fd">
     <rect x="88" y="552" width="180" height="48" rx="10"/>
     <rect x="328" y="552" width="404" height="48" rx="10"/>
@@ -114,14 +114,14 @@
   <text x="998" y="568" class="note">Joints hold their positions; switching to any</text>
   <text x="998" y="590" class="note">other posture unlocks automatically</text>
   <text x="998" y="630" class="note">Supports Move(); can only switch back to</text>
-  <text x="998" y="652" class="note">StandUp; unsupported on the L2 series</text>
+  <text x="998" y="652" class="note">Walk; unsupported on the L2 series</text>
 
   <!-- Bottom rules -->
   <g filter="url(#shadow)">
     <rect x="60" y="720" width="1380" height="110" rx="18" fill="#fff" stroke="#e2e8f0"/>
   </g>
   <text x="92" y="756" class="rule" font-weight="700">Switching rules:</text>
-  <text x="225" y="756" class="rule">① Any posture can switch directly to any other — except SkWalk, which can only return to StandUp</text>
+  <text x="225" y="756" class="rule">① Any posture can switch directly to any other — except SkWalk, which can only return to Walk</text>
   <text x="225" y="784" class="rule">② A command ACK only means "the robot received it"; confirm posture changes via RobotState.motion_status</text>
   <text x="225" y="812" class="rule">③ ReverseHeadTail is unsupported on the L2 series and on M1-Air / M1F-Air</text>
 </svg>

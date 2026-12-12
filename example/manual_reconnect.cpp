@@ -19,7 +19,7 @@
 #include <thread>
 #include <unordered_map>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -48,7 +48,7 @@ static const char* GetStateString(ConnectionState state) {
 }
 
 // Data callback class
-class UserDataCallback : public IDataCallback {
+class UserDataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {
     // Handle robot state data as needed
@@ -167,9 +167,10 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client;
+  auto dog = sdk_client.GetDogHandler();
 
   auto data_callback = std::make_shared<UserDataCallback>();
-  sdk_client.SetDataCallback(data_callback);
+  dog->SetDataCallback(data_callback);
 
   // Initialize manual reconnection manager
   ManualReconnectManager reconnect_mgr(sdk_client, ip, port);
@@ -204,8 +205,8 @@ int main(int argc, char* argv[]) {
       // }
 
       // Asynchronous mode: send test commands
-      sdk_client.Move(0.0, 0.0, 0.0, 0,
-                      [&reconnect_mgr](const std::error_code& ec, std::size_t) {
+      dog->Move(0.0, 0.0, 0.0, 0,
+                [&reconnect_mgr](const std::error_code& ec, std::size_t) {
                         if (ec) {
                           std::cerr << "[ERROR] Move command failed, "
                                     << ec.message() << std::endl;

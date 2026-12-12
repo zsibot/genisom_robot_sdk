@@ -22,7 +22,7 @@
 #include <sstream>
 #include <string>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -34,7 +34,7 @@ static std::mutex g_connect_mtx;
 static std::condition_variable g_connect_cv;
 
 // Camera operation callback class
-class CameraCallback : public IControlCallback {
+class CameraCallback : public IDogControlCallback {
  public:
   void OnUpdateCameraBitrateAck(const CameraBitrateAck& ack) override {
     std::cout << "[✓] " << ack.camera_name
@@ -65,9 +65,9 @@ void PrintHelp() {
 /**
  * @brief Parse and process commands
  * @param input Input string
- * @param sdk_client SDK client reference
+ * @param dog Dog handler reference
  */
-void ProcessCommand(const std::string& input, SDKClient& sdk_client) {
+void ProcessCommand(const std::string& input, DogHandler& dog) {
   if (input.empty()) return;
 
   char cmd = input[0];
@@ -96,7 +96,7 @@ void ProcessCommand(const std::string& input, SDKClient& sdk_client) {
                   << std::endl;
       }
 
-      auto ec = sdk_client.UpdateCameraBitrate(cmd_data, 3000);
+      auto ec = dog.UpdateCameraBitrate(cmd_data, 3000);
       if (ec) {
         std::cerr << "[ERROR] " << ec.message() << std::endl;
       }
@@ -149,6 +149,7 @@ int main(int argc, char* argv[]) {
 
   // Initialize SDK client
   SDKClient sdk_client;
+  auto dog = sdk_client.GetDogHandler();
 
   std::cout << "[INFO] SDK Version: " << sdk_client.Version() << std::endl;
   std::cout << "[INFO] Protocol Version: " << sdk_client.ProtocolVersion()
@@ -157,7 +158,7 @@ int main(int argc, char* argv[]) {
 
   // Set callbacks
   auto camera_cb = std::make_shared<CameraCallback>();
-  sdk_client.SetControlCallback(camera_cb);
+  dog->SetControlCallback(camera_cb);
 
   // Connect to robot
   std::cout << "[INIT] Connecting to robot..." << std::endl;
@@ -197,7 +198,7 @@ int main(int argc, char* argv[]) {
   std::cout << "[READY] Enter command (h for help):\n" << std::endl;
   std::string line;
   while (g_running && std::getline(std::cin, line)) {
-    ProcessCommand(line, sdk_client);
+    ProcessCommand(line, *dog);
   }
 
   // Disconnect

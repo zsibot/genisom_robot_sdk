@@ -88,7 +88,7 @@ class ROBOT_EXPORT_API IDataCallback {
 
 | Callback | Description | Report Rate | Enable API |
 |:--|:--|:--|:--|
-| `OnImuData(const ImuData&)` | IMU data (accelerometer, gyroscope, quaternion) | Configured [0, 100] Hz | `SetImuConfig(freq)` |
+| `OnImuData(const ImuData&)` | IMU data (accelerometer, gyroscope, quaternion) | Fixed 200 Hz | `SetImuConfig(1)` |
 | `OnLuxData(const LuxData&)` | Illuminance | Fixed 1 Hz | `SetLuxConfig(true)` |
 | `OnMcData(const MotionData&)` | Motion data (odometry) | Fixed 50 Hz | `SetMcConfig(true)` |
 | `OnSpeedData(const SpeedData&)` | Velocity data | Configured [1, 50] Hz | `SetSpeedReportConfig(true, freq)` |
@@ -129,8 +129,6 @@ See the [Charging Dock Pairing API Guide](sdk_dock_pairing_en.md) for the comple
 
 > Handling ownership events correctly is the key to state-machine programming.
 > See [Control Ownership](sdk_control_ownership_en.md).
-
----
 
 ## IControlCallback — Command Acknowledgments
 
@@ -337,6 +335,7 @@ client.SetControlCallback(std::make_shared<MyControlCallback>());
 
 - Callbacks run on the SDK I/O thread: **be lightweight, never block, never call synchronous SDK APIs,
   mind thread safety, and don't throw**.
+  is active.
 - An ACK does not mean the action completed: check `RobotState` for motion states and
   `OnTaskStateData()` for task results.
 - Whether an ACK is final depends on the callback. For example, `OnDockConnectionAck()` carries an `error_code` but only reports whether the request was accepted.

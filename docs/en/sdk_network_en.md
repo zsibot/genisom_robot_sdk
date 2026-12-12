@@ -17,6 +17,5 @@
 
 - **Wireless**: join the robot's WiFi-AP; the motion control host's AP address is `192.168.234.1`.
 - **Wired**: connect through the robot's Ethernet port, on the same LAN as the robot.
-- **Communication ports** (motion control host): UDP `8082`, WebSocket `8081`.
 
 A wired connection is recommended for lower latency and better stability.

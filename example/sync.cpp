@@ -15,7 +15,7 @@
 #include <memory>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -50,7 +50,7 @@ static const char* GetStateString(ConnectionState state) {
 }
 
 // Data callback class - receive robot sensor data
-class DataCallback : public IDataCallback {
+class DataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {}
 
@@ -67,7 +67,7 @@ class DataCallback : public IDataCallback {
 };
 
 // Control callback class - receive control command confirmations
-class ControlCallback : public IControlCallback {
+class ControlCallback : public IDogControlCallback {
  public:
   void OnStandUp() override {
     std::cout << "[CTRL] Robot confirmed: Stand Up" << std::endl;
@@ -120,40 +120,40 @@ bool WaitForConnection(SDKClient& client, int timeout_sec = 10) {
 }
 
 // Demonstrate posture control
-void DemoPoseControl(SDKClient& client) {
+void DemoPoseControl(DogHandler& dog) {
   std::cout << "\n=== Pose Control Demo ===" << std::endl;
 
   std::cout << "[CMD] Standing up..." << std::endl;
-  if (!HandleError(client.StandUp(3000), "StandUp")) return;
+  if (!HandleError(dog.StandUp(3000), "StandUp")) return;
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Lying down..." << std::endl;
-  if (!HandleError(client.LieDown(3000), "LieDown")) return;
+  if (!HandleError(dog.LieDown(3000), "LieDown")) return;
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Standing up again..." << std::endl;
-  if (!HandleError(client.StandUp(3000), "StandUp")) return;
+  if (!HandleError(dog.StandUp(3000), "StandUp")) return;
   std::this_thread::sleep_for(std::chrono::seconds(1));
 }
 
 // Demonstrate light control
-void DemoLightControl(SDKClient& client) {
+void DemoLightControl(DogHandler& dog) {
   std::cout << "\n=== Light Control Demo ===" << std::endl;
 
   std::cout << "[CMD] Turning on front light..." << std::endl;
-  if (!HandleError(client.FrontLight(true, 3000), "FrontLight ON")) return;
+  if (!HandleError(dog.FrontLight(true, 3000), "FrontLight ON")) return;
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Turning off front light..." << std::endl;
-  if (!HandleError(client.FrontLight(false, 3000), "FrontLight OFF")) return;
+  if (!HandleError(dog.FrontLight(false, 3000), "FrontLight OFF")) return;
   std::this_thread::sleep_for(std::chrono::seconds(1));
 
   std::cout << "[CMD] Turning on back light..." << std::endl;
-  if (!HandleError(client.BackLight(true, 3000), "BackLight ON")) return;
+  if (!HandleError(dog.BackLight(true, 3000), "BackLight ON")) return;
   std::this_thread::sleep_for(std::chrono::seconds(2));
 
   std::cout << "[CMD] Turning off back light..." << std::endl;
-  if (!HandleError(client.BackLight(false, 3000), "BackLight OFF")) return;
+  if (!HandleError(dog.BackLight(false, 3000), "BackLight OFF")) return;
 }
 
 int main(int argc, char* argv[]) {
@@ -181,12 +181,13 @@ int main(int argc, char* argv[]) {
   try {
     // 1. Create SDK client
     SDKClient client;
+    auto dog = client.GetDogHandler();
 
     // 2. Set callbacks
     auto data_cb = std::make_shared<DataCallback>();
     auto ctrl_cb = std::make_shared<ControlCallback>();
-    client.SetDataCallback(data_cb);
-    client.SetControlCallback(ctrl_cb);
+    dog->SetDataCallback(data_cb);
+    dog->SetControlCallback(ctrl_cb);
 
     // 3. Synchronous connection
     std::cout << "[INFO] Connecting to robot..." << std::endl;
@@ -206,7 +207,7 @@ int main(int argc, char* argv[]) {
 
     // 5. Execute control demonstrations
     // if (g_running) DemoPoseControl(client);
-    if (g_running) DemoLightControl(client);
+    if (g_running) DemoLightControl(*dog);
 
     std::cout << "[INFO] Press Ctrl+C to exit\n" << std::endl;
 

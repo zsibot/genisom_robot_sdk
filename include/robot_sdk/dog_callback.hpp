@@ -13,7 +13,7 @@ namespace robot_sdk {
 /// calculations, and network transmission, users need to copy the data to
 /// another thread (e.g., user's own thread pool) within the callback function
 /// for processing.
-class ROBOT_EXPORT_API IDataCallback {
+class ROBOT_EXPORT_API IDogDataCallback {
  public:
   /// @brief IMU data callback (reported at fixed frequency after
   /// configuration).
@@ -65,13 +65,13 @@ class ROBOT_EXPORT_API IDataCallback {
   /// @brief Final result of a dock connect/disconnect operation (type 1024).
   virtual void OnDockConnectionResult(const DockConnectionResult& result) {}
 
-  virtual ~IDataCallback() = default;
+  virtual ~IDogDataCallback() = default;
 };
 
 /// @brief User implementation is required as needed.
 ///        Used in non-blocking mode: indicates that the Robot has received the
 ///        control command.
-class ROBOT_EXPORT_API IControlCallback {
+class ROBOT_EXPORT_API IDogControlCallback {
  public:
   /// @brief Acknowledgment for soft emergency stop command received.
   /// @param on true: emergency stop was activated; false: emergency stop was
@@ -225,6 +225,6 @@ class ROBOT_EXPORT_API IControlCallback {
   /// @param ack LED command acknowledgment information.
   virtual void OnSetLedCommand(const LedCommandAck& ack) {}
 
-  virtual ~IControlCallback() = default;
+  virtual ~IDogControlCallback() = default;
 };
 }  // namespace robot_sdk

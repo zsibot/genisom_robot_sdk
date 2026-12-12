@@ -16,7 +16,7 @@
 #include <mutex>
 #include <thread>
 
-#include "robot_sdk/sdk_client.hpp"
+#include "robot_sdk/dog_handler.hpp"
 
 using namespace robot_sdk;
 
@@ -52,7 +52,7 @@ static const char* GetStateString(ConnectionState state) {
 }
 
 // Data callback class - asynchronously receive robot sensor data
-class AsyncDataCallback : public IDataCallback {
+class AsyncDataCallback : public IDogDataCallback {
  public:
   void OnRobotStateData(const RobotState& data) override {
     static int count = 0;
@@ -75,7 +75,7 @@ class AsyncDataCallback : public IDataCallback {
 };
 
 // Control callback class - asynchronously receive control command confirmations
-class AsyncControlCallback : public IControlCallback {
+class AsyncControlCallback : public IDogControlCallback {
  public:
   void OnFrontLight(bool on) override {
     std::cout << "[CTRL] ✓ Front light: " << (on ? "🔆 ON" : "⬛ OFF")
@@ -91,7 +91,7 @@ class AsyncControlCallback : public IControlCallback {
 // Asynchronous command queue manager
 class AsyncCommandQueue {
  public:
-  AsyncCommandQueue(SDKClient& client) : client_(client) {}
+  AsyncCommandQueue(DogHandler& handler) : handler_(handler) {}
 
   void Start() {
     running_ = true;
@@ -134,7 +134,7 @@ class AsyncCommandQueue {
 
   void SendLightControl(bool on) {
     auto ec =
-        client_.FrontLight(on, 0, [](const std::error_code& ec, std::size_t) {
+        handler_.FrontLight(on, 0, [](const std::error_code& ec, std::size_t) {
           if (ec) {
             std::cerr << "[ERROR] Front light command sent failed: "
                       << ec.message() << std::endl;
@@ -149,7 +149,7 @@ class AsyncCommandQueue {
     }
   }
 
-  SDKClient& client_;
+  DogHandler& handler_;
   std::thread worker_thread_;
   std::atomic<bool> running_{false};
 };
@@ -179,12 +179,13 @@ int main(int argc, char* argv[]) {
   try {
     // 1. Create SDK client
     SDKClient client;
+    auto dog = client.GetDogHandler();
 
     // 2. Set callbacks
     auto data_cb = std::make_shared<AsyncDataCallback>();
     auto ctrl_cb = std::make_shared<AsyncControlCallback>();
-    client.SetDataCallback(data_cb);
-    client.SetControlCallback(ctrl_cb);
+    dog->SetDataCallback(data_cb);
+    dog->SetControlCallback(ctrl_cb);
 
     // 3. Asynchronous connection (non-blocking, returns immediately)
     std::cout << "[INFO] Initiating asynchronous connection..." << std::endl;
@@ -222,7 +223,7 @@ int main(int argc, char* argv[]) {
 
     // 5. Start asynchronous command queue (periodically toggle fill light)
     std::cout << "[INFO] Starting light control loop..." << std::endl;
-    AsyncCommandQueue cmd_queue(client);
+    AsyncCommandQueue cmd_queue(*dog);
     cmd_queue.Start();
 
     // 6. Main loop - monitor connection state

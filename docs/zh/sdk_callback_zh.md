@@ -79,7 +79,7 @@ class ROBOT_EXPORT_API IDataCallback {
 
 | 回调 | 说明 | 上报频率 | 开启方式 |
 |:--|:--|:--|:--|
-| `OnImuData(const ImuData&)` | IMU 数据（加速度、陀螺仪、四元数） | 按配置 [0, 100] Hz | `SetImuConfig(freq)` |
+| `OnImuData(const ImuData&)` | IMU 数据（加速度、陀螺仪、四元数） | 固定 200 Hz | `SetImuConfig(1)` |
 | `OnLuxData(const LuxData&)` | 光照强度 | 固定 1 Hz | `SetLuxConfig(true)` |
 | `OnMcData(const MotionData&)` | 运动控制数据（里程计） | 固定 50 Hz | `SetMcConfig(true)` |
 | `OnSpeedData(const SpeedData&)` | 速度数据 | 按配置 [1, 50] Hz | `SetSpeedReportConfig(true, freq)` |
@@ -118,8 +118,6 @@ class ROBOT_EXPORT_API IDataCallback {
 | `OnControlAvailable(const ControlAvailableInfo&)` | 控制权变为可申请 | 通常是控制方断开时 |
 
 > 控制权事件的正确处理方式是状态机编程的关键，详见 [控制权说明](sdk_control_ownership_zh.md)。
-
----
 
 ## IControlCallback — 控制命令应答
 

@@ -40,7 +40,8 @@ add_executable(camera_bitrate camera_bitrate.cpp)
 add_executable(recharge recharge.cpp)
 add_executable(led led.cpp)
 add_executable(dock_pairing dock_pairing.cpp)
-
+add_executable(humanoid_control humanoid_control.cpp)
+add_executable(humanoid_data humanoid_data.cpp)
 # -------------------------------
 # 5. Link SDK Library
 # -------------------------------
@@ -56,6 +57,8 @@ target_link_libraries(camera_bitrate PRIVATE robot_sdk)
 target_link_libraries(recharge PRIVATE robot_sdk Threads::Threads)
 target_link_libraries(led PRIVATE robot_sdk Threads::Threads)
 target_link_libraries(dock_pairing PRIVATE robot_sdk Threads::Threads)
+target_link_libraries(humanoid_control PRIVATE robot_sdk Threads::Threads)
+target_link_libraries(humanoid_data PRIVATE robot_sdk Threads::Threads)
 # -------------------------------
 # 6. Runtime Library Search Path (RPATH)
 # -------------------------------
@@ -96,3 +99,13 @@ set_target_properties(led PROPERTIES
 set_target_properties(dock_pairing PROPERTIES
     BUILD_RPATH "${SDK_ROOT}/lib/${ARCH_DIR}"
 )
+set_target_properties(humanoid_control PROPERTIES
+    BUILD_RPATH "${SDK_ROOT}/lib/${ARCH_DIR}"
+)
+set_target_properties(humanoid_data PROPERTIES
+    BUILD_RPATH "${SDK_ROOT}/lib/${ARCH_DIR}"
+)
+#     BUILD_RPATH "${SDK_ROOT}/lib/${ARCH_DIR}"
+# )
+#     BUILD_RPATH "${SDK_ROOT}/lib/${ARCH_DIR}"
+# )

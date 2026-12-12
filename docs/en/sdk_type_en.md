@@ -9,9 +9,8 @@ The types fall into three practical categories:
 
 | Category | Types | Purpose |
 |:--|:--|:--|
-| **Command parameters (input)** | `CameraBitrateCmd`, `LedCommand`, `PowerCtrlCfg`, `PosControlCmd` | Filled in by the caller to tell the robot what to do |
+| **Command parameters (input)** | `CameraBitrateCmd`, `LedCommand`, `PowerCtrlCfg`, `PosControlCmd`, `JointControlTarget` | Filled in by the caller to tell the robot what to do |
 | **Acknowledgments (output)** | `TakeControlAck`, `PowerCtrlAck`, `LedAutoModeAck`, etc. | Returned via `IControlCallback`, reporting how the command went |
-| **Reported data (push)** | `RobotState`, `ImuData`, `FaultData`, `TaskStateInfo`, etc. | Pushed continuously via `IDataCallback`, describing the robot's current state |
 
 ## Quick Navigation
 
@@ -113,70 +112,62 @@ std::cout << DeviceTypeName(info.device_type) << std::endl;
 ### FaultCode
 
 ```cpp
-enum class FaultCode : int
+enum class FaultCode : int32_t
 ```
 
-A strongly typed fault code reported by the robot diagnostic system, with `int` as its underlying type. The SDK converts the protocol `error_code` directly to this type instead of mapping the fault name. Currently defined codes are listed below:
+A strongly typed fault code reported by the robot diagnostic system, with `int32_t` as its underlying type. Codes use the `0x00CCLIII` layout, where `CC` is the category, `L` is the severity, and `III` is the category-local index. The SDK converts the protocol `error_code` directly to this type without remapping by fault name.
 
 | Code | `FaultCode` value | Protocol fault name | Default level | Description |
 |:--:|:--|:--|:--:|:--|
-| 1001 | `SystemClockSanityError` | System/ClockSanityError | Fatal | System clock anomaly caused by a detected time jump |
-| 1002 | `SystemKeyNodeLifecycleError` | System/KeyNodeLifecycleError | Fatal | A key node is unreachable or has an invalid lifecycle state |
-| 1003 | `SystemOptNodeLifecycleError` | System/OptNodeLifecycleError | Warning | An optional node is unreachable or has an invalid lifecycle state |
-| 1004 | `MotionStateFallError` | MotionState/FallError | Warning | Robot fall detected |
-| 1101 | `IMUConnectError` | IMU/ConnectError | Fatal | IMU connection failure |
-| 1102 | `IMUDataNotUpdated` | IMU/DataNotUpdated | Fatal | IMU data has not been updated within the allowed interval |
-| 1103 | `IMUCrcError` | IMU/ImuCrcError | Fatal | IMU data CRC validation failure |
-| 1201 | `ActuatorOffline` | Actuator/Offline | Fatal | Actuator offline |
-| 1202 | `ActuatorDisabled` | Actuator/Disabled | Fatal | Actuator disabled |
-| 1203 | `ActuatorTimeout` | Actuator/Timeout | Fatal | Actuator command reporting timeout |
-| 1204 | `ActuatorEncoderError` | Actuator/EncoderError | Fatal | Actuator encoder failure |
-| 1205 | `ActuatorOverVoltage` | Actuator/OverVoltage | Fatal | Actuator overvoltage |
-| 1206 | `ActuatorUndervolt` | Actuator/Undervolt | Fatal | Actuator undervoltage |
-| 1207 | `ActuatorOverCurrent` | Actuator/OverCurrent | Fatal | Actuator overcurrent |
-| 1208 | `ActuatorOverSpeed` | Actuator/OverSpeed | Fatal | Actuator overspeed |
-| 1209 | `ActuatorOverheat` | Actuator/Overheat | Fatal | Actuator-side overheat report |
-| 1210 | `ActuatorOverTempWarn` | Actuator/OverTempWarn | Warning | Actuator temperature warning detected by the driver |
-| 1211 | `ActuatorOverTempProtect` | Actuator/OverTempProtect | Fatal | Actuator overtemperature protection detected by the driver |
-| 1212 | `ActuatorDCOverVoltage` | Actuator/DCOverVoltage | Error | DC bus overvoltage caused by high-speed motion |
-| 1301 | `PowerControlOffline` | PowerControl/Offline | Fatal | Power control board offline |
-| 1302 | `PowerControlPowerLow` | PowerControl/PowerLow | Warning | Battery charge below 20% but not below 10% |
-| 1303 | `PowerControlPowerEmpty` | PowerControl/PowerEmpty | Fatal | Battery charge below 10% |
-| 1401 | `CANBroken` | CAN/Broken | Fatal | CAN bus communication failure |
-| 1501 | `SystemMcBoardDiskIoUsageWarn` | System/McBoardDiskIoUsageWarn | Warning | Main controller disk I/O usage reached the warning level |
-| 1502 | `SystemMcBoardDiskIoUsageError` | System/McBoardDiskIoUsageError | Error | Main controller disk I/O is critically busy |
-| 1503 | `SystemMcBoardDiskIoDataUnavailable` | System/McBoardDiskIoDataUnavailable | Error | Main controller disk I/O data is unavailable |
-| 1504 | `SystemMcBoardMemoryUsageWarn` | System/McBoardMemoryUsageWarn | Warning | Main controller memory usage reached the warning level |
-| 1505 | `SystemMcBoardMemoryUsageError` | System/McBoardMemoryUsageError | Error | Main controller available memory is critically low |
-| 1506 | `SystemMcBoardMemoryDataUnavailable` | System/McBoardMemoryDataUnavailable | Error | Main controller memory data is unavailable |
-| 1507 | `SystemMcBoardCpuUsageWarn` | System/McBoardCpuUsageWarn | Warning | Main controller overall CPU usage is high |
-| 1508 | `SystemMcBoardCpuUsageError` | System/McBoardCpuUsageError | Error | Main controller overall CPU usage is critically high |
-| 1509 | `SystemMcBoardCpuUsageDataUnavailable` | System/McBoardCpuUsageDataUnavailable | Error | Main controller overall CPU usage data is unavailable |
-| 1510 | `SystemMcBoardCpuCoreUsageDataUnavailable` | System/McBoardCpuCoreUsageDataUnavailable | Error | Main controller per-core CPU usage data is unavailable |
-| 1511 | `SystemMcBoardCpuTemperatureWarn` | System/McBoardCpuTemperatureWarn | Warning | Main controller CPU temperature is high |
-| 1512 | `SystemMcBoardCpuTemperatureError` | System/McBoardCpuTemperatureError | Error | Main controller CPU temperature is critically high |
-| 1513 | `SystemMcBoardCpuTemperatureDataUnavailable` | System/McBoardCpuTemperatureDataUnavailable | Error | Main controller CPU temperature data is unavailable |
-| 1514 | `SystemMcBoardCpuFrequencyLowWarn` | System/McBoardCpuFrequencyLowWarn | Warning | Main controller CPU frequency is low under load |
-| 1515 | `SystemMcBoardCpuFrequencyLowError` | System/McBoardCpuFrequencyLowError | Error | Main controller CPU is severely throttled under load |
-| 1516 | `SystemMcBoardCpuFrequencyDataUnavailable` | System/McBoardCpuFrequencyDataUnavailable | Error | Main controller CPU frequency data is unavailable |
-| 1517 | `SystemAlgBoardDiskIoUsageWarn` | System/AlgBoardDiskIoUsageWarn | Warning | Compute board disk I/O usage reached the warning level |
-| 1518 | `SystemAlgBoardDiskIoUsageError` | System/AlgBoardDiskIoUsageError | Error | Compute board disk I/O is critically busy |
-| 1519 | `SystemAlgBoardDiskIoDataUnavailable` | System/AlgBoardDiskIoDataUnavailable | Error | Compute board disk I/O data is unavailable |
-| 1520 | `SystemAlgBoardMemoryUsageWarn` | System/AlgBoardMemoryUsageWarn | Warning | Compute board memory usage reached the warning level |
-| 1521 | `SystemAlgBoardMemoryUsageError` | System/AlgBoardMemoryUsageError | Error | Compute board available memory is critically low |
-| 1522 | `SystemAlgBoardMemoryDataUnavailable` | System/AlgBoardMemoryDataUnavailable | Error | Compute board memory data is unavailable |
-| 1523 | `SystemAlgBoardCpuUsageWarn` | System/AlgBoardCpuUsageWarn | Warning | Compute board overall CPU usage is high |
-| 1524 | `SystemAlgBoardCpuUsageError` | System/AlgBoardCpuUsageError | Error | Compute board overall CPU usage is critically high |
-| 1525 | `SystemAlgBoardCpuUsageDataUnavailable` | System/AlgBoardCpuUsageDataUnavailable | Error | Compute board overall CPU usage data is unavailable |
-| 1526 | `SystemAlgBoardCpuCoreUsageDataUnavailable` | System/AlgBoardCpuCoreUsageDataUnavailable | Error | Compute board per-core CPU usage data is unavailable |
-| 1527 | `SystemAlgBoardCpuTemperatureWarn` | System/AlgBoardCpuTemperatureWarn | Warning | Compute board CPU temperature is high |
-| 1528 | `SystemAlgBoardCpuTemperatureError` | System/AlgBoardCpuTemperatureError | Error | Compute board CPU temperature is critically high |
-| 1529 | `SystemAlgBoardCpuTemperatureDataUnavailable` | System/AlgBoardCpuTemperatureDataUnavailable | Error | Compute board CPU temperature data is unavailable |
-| 1530 | `SystemAlgBoardCpuFrequencyLowWarn` | System/AlgBoardCpuFrequencyLowWarn | Warning | Compute board CPU frequency is low under load |
-| 1531 | `SystemAlgBoardCpuFrequencyLowError` | System/AlgBoardCpuFrequencyLowError | Error | Compute board CPU is severely throttled under load |
-| 1532 | `SystemAlgBoardCpuFrequencyDataUnavailable` | System/AlgBoardCpuFrequencyDataUnavailable | Error | Compute board CPU frequency data is unavailable |
-
-Code `1302` (PowerControl/PowerLow) may be disabled by the robot configuration.
+| `0x00100000` | `SystemOptNodeLifecycleError` | System/OptNodeLifecycleError | Warning | An optional node is unreachable or has an invalid lifecycle state |
+| `0x00100001` | `MotionStateFallError` | MotionState/FallError | Warning | Robot fall detected |
+| `0x00101000` | `SystemKeyNodeLifecycleError` | System/KeyNodeLifecycleError | Error | A key node is unreachable or has an invalid lifecycle state |
+| `0x00102000` | `SystemClockSanityError` | System/ClockSanityError | Fatal | System clock anomaly caused by a detected time jump |
+| `0x00111000` | `IMUDataNotUpdated` | IMU/DataNotUpdated | Error | IMU data has not been updated within the allowed interval |
+| `0x00111001` | `IMUCrcError` | IMU/ImuCrcError | Error | IMU data CRC validation failure |
+| `0x00112000` | `IMUConnectError` | IMU/ConnectError | Fatal | IMU connection failure |
+| `0x00120000` | `ActuatorOverTempWarn` | Actuator/OverTempWarn | Warning | Actuator temperature warning detected by the driver |
+| `0x00121000` | `ActuatorOffline` | Actuator/Offline | Error | Actuator offline |
+| `0x00121001` | `ActuatorDisabled` | Actuator/Disabled | Error | Actuator disabled |
+| `0x00121002` | `ActuatorTimeout` | Actuator/Timeout | Error | Actuator command reporting timeout |
+| `0x00121003` | `ActuatorOverVoltage` | Actuator/OverVoltage | Error | Actuator overvoltage |
+| `0x00121004` | `ActuatorUndervolt` | Actuator/Undervolt | Error | Actuator undervoltage |
+| `0x00121005` | `ActuatorOverCurrent` | Actuator/OverCurrent | Error | Actuator overcurrent |
+| `0x00121006` | `ActuatorOverSpeed` | Actuator/OverSpeed | Error | Actuator overspeed |
+| `0x00121007` | `ActuatorOverheat` | Actuator/Overheat | Error | Actuator-side overheat report |
+| `0x00121008` | `ActuatorOverTempProtect` | Actuator/OverTempProtect | Error | Actuator overtemperature protection detected by the driver |
+| `0x00121009` | `ActuatorDCOverVoltage` | Actuator/DCOverVoltage | Error | DC bus overvoltage caused by high-speed motion |
+| `0x00122000` | `ActuatorEncoderError` | Actuator/EncoderError | Fatal | Actuator encoder failure |
+| `0x00131000` | `PowerControlOffline` | PowerControl/Offline | Error | Power control board offline |
+| `0x00131001` | `PowerControlPowerEmpty` | PowerControl/PowerEmpty | Error | Battery charge below 10% |
+| `0x00141000` | `CANBroken` | CAN/Broken | Error | CAN bus communication failure |
+| `0x00150000` | `SystemMcBoardMemoryUsageWarn` | System/McBoardMemoryUsageWarn | Warning | Main controller memory usage reached the warning level |
+| `0x00150001` | `SystemMcBoardCpuUsageWarn` | System/McBoardCpuUsageWarn | Warning | Main controller overall CPU usage is high |
+| `0x00150002` | `SystemMcBoardCpuUsageDataUnavailable` | System/McBoardCpuUsageDataUnavailable | Warning | Main controller overall CPU usage data is unavailable |
+| `0x00150003` | `SystemMcBoardCpuCoreUsageDataUnavailable` | System/McBoardCpuCoreUsageDataUnavailable | Warning | Main controller per-core CPU usage data is unavailable |
+| `0x00150004` | `SystemMcBoardCpuTemperatureWarn` | System/McBoardCpuTemperatureWarn | Warning | Main controller CPU temperature is high |
+| `0x00150005` | `SystemMcBoardCpuTemperatureDataUnavailable` | System/McBoardCpuTemperatureDataUnavailable | Warning | Main controller CPU temperature data is unavailable |
+| `0x00150006` | `SystemMcBoardCpuFrequencyLowWarn` | System/McBoardCpuFrequencyLowWarn | Warning | Main controller CPU frequency is low under load |
+| `0x00150007` | `SystemMcBoardCpuFrequencyDataUnavailable` | System/McBoardCpuFrequencyDataUnavailable | Warning | Main controller CPU frequency data is unavailable |
+| `0x00150008` | `SystemAlgBoardMemoryUsageWarn` | System/AlgBoardMemoryUsageWarn | Warning | Compute board memory usage reached the warning level |
+| `0x00150009` | `SystemAlgBoardMemoryDataUnavailable` | System/AlgBoardMemoryDataUnavailable | Warning | Compute board memory data is unavailable |
+| `0x0015000A` | `SystemAlgBoardCpuUsageWarn` | System/AlgBoardCpuUsageWarn | Warning | Compute board overall CPU usage is high |
+| `0x0015000B` | `SystemAlgBoardCpuUsageDataUnavailable` | System/AlgBoardCpuUsageDataUnavailable | Warning | Compute board overall CPU usage data is unavailable |
+| `0x0015000C` | `SystemAlgBoardCpuCoreUsageDataUnavailable` | System/AlgBoardCpuCoreUsageDataUnavailable | Warning | Compute board per-core CPU usage data is unavailable |
+| `0x0015000D` | `SystemAlgBoardCpuTemperatureWarn` | System/AlgBoardCpuTemperatureWarn | Warning | Compute board CPU temperature is high |
+| `0x0015000E` | `SystemAlgBoardCpuTemperatureDataUnavailable` | System/AlgBoardCpuTemperatureDataUnavailable | Warning | Compute board CPU temperature data is unavailable |
+| `0x0015000F` | `SystemAlgBoardCpuFrequencyLowWarn` | System/AlgBoardCpuFrequencyLowWarn | Warning | Compute board CPU frequency is low under load |
+| `0x00150010` | `SystemAlgBoardCpuFrequencyDataUnavailable` | System/AlgBoardCpuFrequencyDataUnavailable | Warning | Compute board CPU frequency data is unavailable |
+| `0x00150011` | `SystemCalibrationFileMissing` | System/CalibrationFileMissing | Warning | Required calibration file is missing |
+| `0x00151000` | `SystemMcBoardMemoryUsageError` | System/McBoardMemoryUsageError | Error | Main controller available memory is critically low |
+| `0x00151001` | `SystemMcBoardMemoryDataUnavailable` | System/McBoardMemoryDataUnavailable | Error | Main controller memory data is unavailable |
+| `0x00151002` | `SystemMcBoardCpuUsageError` | System/McBoardCpuUsageError | Error | Main controller overall CPU usage is critically high |
+| `0x00151003` | `SystemMcBoardCpuTemperatureError` | System/McBoardCpuTemperatureError | Error | Main controller CPU temperature is critically high |
+| `0x00151004` | `SystemMcBoardCpuFrequencyLowError` | System/McBoardCpuFrequencyLowError | Error | Main controller CPU is severely throttled under load |
+| `0x00151005` | `SystemAlgBoardMemoryUsageError` | System/AlgBoardMemoryUsageError | Error | Compute board available memory is critically low |
+| `0x00151006` | `SystemAlgBoardCpuUsageError` | System/AlgBoardCpuUsageError | Error | Compute board overall CPU usage is critically high |
+| `0x00151007` | `SystemAlgBoardCpuTemperatureError` | System/AlgBoardCpuTemperatureError | Error | Compute board CPU temperature is critically high |
+| `0x00151008` | `SystemAlgBoardCpuFrequencyLowError` | System/AlgBoardCpuFrequencyLowError | Error | Compute board CPU is severely throttled under load |
 
 ---
 
@@ -230,8 +221,8 @@ struct ImuData {
 };
 ```
 
-IMU (Inertial Measurement Unit) data. Configure the report rate with `SetImuConfig(freq)`
-([0, 100] Hz, 0 disables); received via `OnImuData()`.
+IMU (Inertial Measurement Unit) data. Toggle reporting with `SetImuConfig(on)`
+(0 disables, 1 enables); reported at a fixed 200 Hz; received via `OnImuData()`.
 
 ---
 
@@ -503,7 +494,6 @@ request cannot bypass the speed-level limit.
 | `ESTOP` | 15 | Emergency stop |
 | `FALL` | 16 | Fallen |
 | `LOCAL_REMOTE` | 17 | Local remote control |
-| `LOW_LEVEL` | 18 | Low-level control |
 
 `SwitchRemoteState()` / `SwitchIdleState()` switch between `REMOTE` and `IDLE`.
 `REMOTE` and `LOCAL_REMOTE` are distinct states, reported as 2 and 17,
@@ -748,7 +738,7 @@ struct PosControlCmd {
 };
 ```
 
-Target body pose in position-control mode, used with `PosMove()` (enter the position-control
+Target body pose in position-control posture, used with `PosMove()` (enter the position-control
 posture first via `PosControl()`).
 
 ---
